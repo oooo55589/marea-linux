@@ -1,1 +1,1 @@
-{"etiqueta":"v1.0-2","partes":["instalar"]}
+{"etiqueta":"v1.0-3","partes":["instalar1","instalar2","instalar3"]}

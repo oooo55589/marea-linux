@@ -286,7 +286,18 @@ def instalar():
         d.buscar("iniciar sesión", 300)
         d.foto("entrada")
         d.escribir(CLAVE)
+        d.foto("clave")
         d.teclas("ret")
+        for espera in (3, 12, 30):
+            time.sleep(espera)
+            d.foto("tras-entrar")
+        if not d.buscar("primeros pasos", 60):
+            anotar("AVISO la primera entrada no llegó al escritorio; se repite")
+            d.teclas("shift")
+            time.sleep(5)
+            d.foto("segundo-intento")
+            d.escribir(CLAVE)
+            d.teclas("ret")
         d.listo()
         d.foto("escritorio")
         d.seguir("instalado", 1500, CLAVE)
@@ -297,7 +308,7 @@ def instalar():
 for parte in PARTES:
     anotar(f"\n### {parte}")
     try:
-        {"uefi": uefi, "bios": bios, "poca": poca, "instalar": instalar}[parte]()
+        {"uefi": uefi, "bios": bios, "poca": poca, "instalar": instalar}[parte.rstrip("0123456789")]()
     except Exception as error:  # una parte rota no debe ocultar las demás
         anotar(f"FALLO {parte}: {error!r}")
 anotar(f"\n{len(fallos)} fallos")

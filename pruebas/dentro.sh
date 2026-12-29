@@ -125,7 +125,8 @@ instalado() { # arranque desde el disco, sin la ISO
     echo "Servicios fallidos: $(systemctl --failed --no-legend)"
     systemd-analyze; df -h /; free -m
     fuera firefox-esr; fuera marea-bienvenida
-    foto escritorio
+    sleep 45; foto escritorio
+    echo "Memoria en reposo (MB):"; free -m
     echo "@@SINRED"; sleep 5
     no "sin internet" curl -sm 5 https://www.google.com
     preguntar_api instalado ',{"role":"assistant","content":"","thinking":"Respondo directamente y de forma breve."}'
