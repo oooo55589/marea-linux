@@ -4,7 +4,7 @@ Uso: python3 probar.py MAREA.iso CARPETA_RESULTADOS [uefi] [bios] [poca] [instal
 
 La ISO no se modifica. El guion de pruebas va en un segundo disco virtual y se lanza tecleando
 en una terminal, como haría una persona. Dentro escribe por el puerto serie:
-  @@HOLA | @@FOTO nombre | @@TECLAS a b | @@ESCRIBE texto | @@SINRED | @@FIN
+  @@HOLA | @@FOTO nombre | @@TECLAS a b | @@ESCRIBE texto | @@SINRED | @@SACAUSB | @@FIN
 y todo lo demás se guarda en informe.txt.
 «actualizar» necesita los .deb en la carpeta paquetes/ junto a la ISO y el puerto 8000 libre.
 """
@@ -60,7 +60,7 @@ class Maquina:
         else:
             orden += ["-machine", "q35"]
         if iso:
-            orden += ["-drive", f"if=none,id=usb,format=raw,readonly=on,file={ISO}", "-device", "usb-storage,drive=usb,bootindex=1"]
+            orden += ["-drive", f"if=none,id=usb,format=raw,readonly=on,file={ISO}", "-device", "usb-storage,id=lapiz,drive=usb,bootindex=1"]
         orden += ["-nic", "user,id=red,model=virtio-net-pci" if red else "none"]
         self.proceso = subprocess.Popen(orden)
         self.serie = self.enchufe("serie")
@@ -206,6 +206,8 @@ class Maquina:
                     self.teclas(*dato.split())
                 elif orden == "@@ESCRIBE":
                     self.escribir(dato)
+                elif orden == "@@SACAUSB":
+                    self.pedir("device_del", id="lapiz")
                 elif orden == "@@SINRED":
                     self.pedir("set_link", name="red", up=False)
                 else:
@@ -255,6 +257,16 @@ def diagnostico():
     try:
         m.listo()
         m.seguir("diagnostico", 1500)
+    finally:
+        m.apagar()
+
+
+def en_vivo(modo, limite, memoria=16384):
+    """Partes que son solo la sesión del USB y un guion."""
+    m = Maquina(modo, uefi=True, red=True, memoria=memoria)
+    try:
+        m.listo()
+        m.seguir(modo, limite)
     finally:
         m.apagar()
 
@@ -399,7 +411,8 @@ def actualizar():
 for parte in PARTES:
     anotar(f"\n### {parte}")
     try:
-        {"uefi": uefi, "bios": bios, "poca": poca, "instalar": instalar, "actualizar": actualizar, "apps": apps, "firefox": firefox, "diagnostico": diagnostico,
+        {"uefi": uefi, "bios": bios, "poca": poca, "instalar": instalar, "actualizar": actualizar, "apps": apps, "firefox": firefox, "desgaste": lambda: en_vivo("desgaste", 6000),
+         "llena": lambda: en_vivo("llena", 1200), "sinusb": lambda: en_vivo("sinusb", 900), "diagnostico": diagnostico,
          "carga8g": lambda: carga(8192), "carga16g": lambda: carga(16384)}[parte.rstrip("0123456789")]()
     except Exception as error:  # una parte rota no debe ocultar las demás
         anotar(f"FALLO {parte}: {error!r}")

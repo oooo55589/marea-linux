@@ -332,6 +332,59 @@ firefox() { # lo que la persona contó: Ctrl+C, páginas de acceso y Firefox abi
     roto
 }
 
+medir() { # una línea por minuto: qué recurso se va agotando
+    echo "MIDE $(cut -d. -f1 /proc/uptime)s | libres MB: / $(df -Pm / | awk 'NR==2{print $4}'), shm $(df -Pm /dev/shm | awk 'NR==2{print $4}'), tmp $(df -Pm /tmp | awk 'NR==2{print $4}'), run $(df -Pm "/run/user/$(id -u)" | awk 'NR==2{print $4}'), inodos / $(df -Pi / | awk 'NR==2{print $4}') | memoria $(free -m | awk 'NR==2{print $7}'), swap usado $(free -m | awk 'NR==3{print $3}') | procesos $(ps -e --no-headers | wc -l), hilos $(ps -eL --no-headers | wc -l), archivos $(cut -f1 /proc/sys/fs/file-nr), clientes X $(ss -xH state connected | grep -c X11-unix)"
+}
+
+abren() { # MOMENTO: ¿se abren programas nuevos?
+    for t in "xfce4-terminal --disable-server --title=Nueva -x sleep 20:x" "firefox-esr --no-remote --profile /tmp/p$(date +%s) about:blank:x"; do
+        orden=${t%:*}
+        # shellcheck disable=SC2086
+        setsid -f $orden >/tmp/abre.txt 2>&1; sleep 14
+        if pgrep -f -- "${orden#* }" >/dev/null; then echo "BIEN  $1: abre ${orden%% *}"; else echo "NOTA  $1: NO abre ${orden%% *}: $(tail -c 300 /tmp/abre.txt)"; fi
+        foto "$1"; pkill -f -- "profile /tmp/p"; sleep 7
+    done
+    if codex --version >/tmp/c.txt 2>&1; then echo "BIEN  $1: codex responde"; else echo "NOTA  $1: codex falla ($?): $(head -c 300 /tmp/c.txt)"; fi
+}
+
+desgaste() { # más de una hora de uso real: ¿qué se agota?
+    fuera marea-bienvenida; principal=$(pgrep -o -x firefox-esr); caidas=0; medir
+    abre marea-chat; sleep 4; escribe "Hola"; teclas ret; sleep 40
+    vuelta=0
+    while [ "$vuelta" -lt 14 ]; do
+        vuelta=$((vuelta + 1)); echo "Vuelta $vuelta"
+        for u in https://www.youtube.com https://es.wikipedia.org/wiki/Especial:Aleatoria https://elpais.com https://claude.ai/login https://www.google.com/maps; do
+            firefox-esr --new-tab "$u" >/dev/null 2>&1; sleep 10; teclas ctrl a; teclas ctrl c
+        done
+        medir
+        case $vuelta in 2 | 5 | 8) for a in claude:https://claude.ai/install.sh agy:https://antigravity.google/cli/install.sh; do
+            rm -f "$HOME/.local/bin/${a%%:*}"; curl -fsSL "${a#*:}" | timeout 200 bash 2>&1 | tail -2; done ;; esac
+        setsid -f xfce4-terminal --title=Codex -x codex >/dev/null 2>&1; sleep 12; pkill -x codex
+        curl -sm 200 -d '{"model":"qwen3:4b","prompt":"Cuenta algo","stream":false,"options":{"num_predict":200,"num_ctx":4096}}' http://127.0.0.1:11434/api/generate | tail -c 120; echo
+        sleep 60; medir; vivo "la vuelta $vuelta"
+        [ $((vuelta % 4)) = 0 ] && { foto "vuelta-$vuelta"; abren "vuelta-$vuelta"; }
+    done
+    du -xsm "$HOME"/.[a-z]* "$HOME"/* /var/* /tmp 2>/dev/null | sort -rn | head -15; roto
+}
+
+llena() { # la capa de escritura del USB vive en memoria: ¿qué pasa si se llena?
+    fuera marea-bienvenida; principal=$(pgrep -o -x firefox-esr); caidas=0; medir; abren antes
+    dd if=/dev/zero of="$HOME/relleno" bs=1M 2>&1 | tail -1; medir
+    abren llena; foto llena
+    firefox-esr --new-tab https://claude.ai/login >/dev/null 2>&1; sleep 15; teclas ctrl a; teclas ctrl c; sleep 3; foto firefox-llena; vivo "llenarse la capa"
+    roto; rm -f "$HOME/relleno"; medir; abren despues; roto
+}
+
+sinusb() { # el USB deja de responder: lo que no esté ya en memoria no se puede leer
+    fuera marea-bienvenida; principal=$(pgrep -o -x firefox-esr); caidas=0; medir; abren antes
+    # Se deja en memoria lo justo para poder contarlo.
+    roto; sudo dmesg >/dev/null; tail -c 1 /usr/bin/tail /usr/bin/pgrep >/dev/null
+    echo "@@SACAUSB"; sleep 15; foto sin-usb
+    abren sinusb; foto sinusb-despues
+    firefox-esr --new-tab https://claude.ai/login >/dev/null 2>&1; sleep 15; teclas ctrl a; teclas ctrl c; sleep 3; foto firefox-sinusb
+    echo "Firefox: $(pgrep -o -x firefox-esr)"; sudo dmesg | tail -15
+}
+
 carga() { # uso real en vivo: muchas pestañas, vídeo, WebGL y la IA cargada a la vez
     fuera marea-bienvenida
     ls /usr/lib/firefox-esr | tr '\n' ' '; echo; df -h / /dev/shm /tmp

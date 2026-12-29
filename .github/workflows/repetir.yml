@@ -8,7 +8,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: repetir
+  group: repetir-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -52,6 +52,7 @@ jobs:
           iso=$(basename ./*.iso.sha256 .sha256)
           cat "$iso".*.parte > "$iso" && rm ./*.parte
           sha256sum -c "$iso.sha256"
+          ! gh release download "$etiqueta" -p paquetes.zip || unzip -q paquetes.zip
           cd ..
           python3 pruebas/probar.py "iso/$iso" resultados ${{ matrix.parte }}
       - name: Guardar resultados en la versión
