@@ -412,7 +412,7 @@ for parte in PARTES:
     anotar(f"\n### {parte}")
     try:
         {"uefi": uefi, "bios": bios, "poca": poca, "instalar": instalar, "actualizar": actualizar, "apps": apps, "firefox": firefox, "desgaste": lambda: en_vivo("desgaste", 6000),
-         "llena": lambda: en_vivo("llena", 1200), "sinusb": lambda: en_vivo("sinusb", 900), "diagnostico": diagnostico,
+         "abrecierra": lambda: en_vivo("abrecierra", 6000), "llena": lambda: en_vivo("llena", 1200), "sinusb": lambda: en_vivo("sinusb", 900), "diagnostico": diagnostico,
          "carga8g": lambda: carga(8192), "carga16g": lambda: carga(16384)}[parte.rstrip("0123456789")]()
     except Exception as error:  # una parte rota no debe ocultar las demás
         anotar(f"FALLO {parte}: {error!r}")

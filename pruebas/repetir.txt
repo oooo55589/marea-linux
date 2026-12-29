@@ -1,1 +1,1 @@
-{"etiqueta": "v1.0-3", "partes": ["desgaste", "llena", "sinusb"]}
+{"etiqueta": "v1.0-3", "partes": ["abrecierra"]}

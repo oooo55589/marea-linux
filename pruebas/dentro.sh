@@ -367,6 +367,28 @@ desgaste() { # más de una hora de uso real: ¿qué se agota?
     du -xsm "$HOME"/.[a-z]* "$HOME"/* /var/* /tmp 2>/dev/null | sort -rn | head -15; roto
 }
 
+abrecierra() { # abrir y cerrar todo muchas veces: ¿alguien deja conexiones, procesos o memoria sin soltar?
+    fuera marea-bienvenida; pkill -x firefox-esr; sleep 5; medir
+    quien() { ps -eo comm --no-headers | sort | uniq -c | sort -rn | head -12 | awk '{printf "%s×%s  ", $2, $1}'; echo; ps -eo rss,comm --no-headers --sort=-rss | head -5 | awk '{printf "%s %d MB  ", $2, $1/1024}'; echo; }
+    quien; fin=$(($(date +%s) + 2700)); n=0
+    while [ "$(date +%s)" -lt "$fin" ]; do
+        n=$((n + 1))
+        abre firefox-esr https://claude.ai/login; sleep 9; teclas ctrl a; teclas ctrl c; teclas ctrl q; hasta 10 sh -c '! pgrep -x firefox-esr'; pkill -x firefox-esr
+        abre xfce4-terminal; sleep 3; escribe "exit"; teclas ret
+        abre marea-bienvenida; sleep 3; teclas alt f4; fuera marea-bienvenida
+        abre marea-chat; sleep 3; escribe "Hola"; teclas ret; sleep 6; teclas alt f4; fuera marea-chat
+        for a in claude codex agy; do
+            abre xfce4-terminal --title=IA -x marea-asistente $a; sleep 4
+            [ "$n" = 1 ] && [ $a != codex ] && { teclas ret; hasta 200 test -e "$HOME/.local/bin/$a"; sleep 20; }
+            sleep 4; teclas alt f4; sleep 1; teclas ret; pkill -x xfce4-terminal; pkill -x $a
+        done
+        [ $((n % 3)) = 0 ] && { echo "Vuelta $n"; medir; quien; }
+        [ $((n % 9)) = 0 ] && { foto "vuelta-$n"; abren "vuelta-$n"; }
+    done
+    si "se siguen abriendo programas tras $n vueltas" xclients; roto
+}
+xclients() { [ "$(ss -xH state connected | grep -c X11-unix)" -lt 150 ]; }
+
 llena() { # la capa de escritura del USB vive en memoria: ¿qué pasa si se llena?
     fuera marea-bienvenida; principal=$(pgrep -o -x firefox-esr); caidas=0; medir; abren antes
     dd if=/dev/zero of="$HOME/relleno" bs=1M 2>&1 | tail -1; medir
