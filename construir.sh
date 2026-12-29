@@ -76,7 +76,7 @@ bajar https://dl.flathub.org/repo/flathub.flatpakrepo 3371dd250e61d9e1633630073f
 fuente=marea-sistema/usr/share/marea/marea.sources
 # Sin clave pública en el repositorio de código, la ISO sale con las actualizaciones de Marea sin conectar.
 [ -s marea-sistema/usr/share/keyrings/marea.asc ] && sed -i 's/^Enabled: .*/Enabled: yes/' "$fuente"
-cat > marea-sistema/usr/lib/os-release <<OS
+cat > marea-sistema/usr/share/marea/os-release <<OS
 PRETTY_NAME="Marea $VERSION"
 NAME="Marea"
 VERSION_ID="13"
@@ -87,6 +87,7 @@ ID=debian
 HOME_URL="https://github.com/oooo55589/marea-linux"
 SUPPORT_URL="https://github.com/oooo55589/marea-linux/issues"
 OS
+cp marea-sistema/usr/share/marea/os-release marea-sistema/usr/lib/os-release
 mkdir -p "$salida/paquetes" config/packages.chroot
 empaquetar() { # CARPETA VERSIÓN DESCRIPCIÓN DEPENDENCIAS
     local d=$1

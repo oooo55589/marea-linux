@@ -9,6 +9,11 @@ ln -sf /usr/share/zoneinfo/Europe/Madrid /etc/localtime
 echo Europe/Madrid > /etc/timezone
 sed -i 's/^XKBLAYOUT=.*/XKBLAYOUT="es"/' /etc/default/keyboard
 
+# Al construir, base-files puede volver a dejar aquí el nombre de Debian.
+if ! grep -qx 'NAME="Marea"' /usr/lib/os-release; then
+    ls -l /etc/os-release /usr/lib/os-release*; dpkg-divert --list '*os-release*'
+    cp --remove-destination /usr/share/marea/os-release /usr/lib/os-release
+fi
 printf 'Marea \\n \\l\n\n' > /etc/issue
 
 chmod 755 /usr/local/bin/light-locker

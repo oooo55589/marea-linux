@@ -77,7 +77,7 @@ informe() {
     echo
     echo "Últimos fallos de las IA:"
     tail -n 5 "$HOME/.cache/marea/fallos" 2>/dev/null
-    registro -b -u ollama-motor -u ollama -o cat --no-pager | grep -iE 'level=(error|warn)|error|panic|illegal|killed|fail' | tail -n 5
+    registro -b -u ollama-motor -u ollama -o cat --no-pager | grep -v level=INFO | grep -iE 'error|warn|panic|illegal|killed|fail' | tail -n 5
     echo "Servicios parados por un fallo: $(systemctl --failed --no-legend --plain | awk '{print $1}' | tr '\n' ' ')"
 }
 echo "Mirando el equipo. La IA local puede tardar un par de minutos en contestar…"

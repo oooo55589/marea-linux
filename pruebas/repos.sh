@@ -20,7 +20,7 @@ repo() { # NOMBRE VERSION CLAVE
     local d=$obra/$1 v=$2
     cp -a "$obra/base" "$d"
     sed -i "s/^Version:.*/Version: $v/" "$d/DEBIAN/control"
-    sed -i "s/^PRETTY_NAME=.*/PRETTY_NAME=\"Marea $v\"/; s/^VERSION=.*/VERSION=\"$v, basada en Debian 13\"/" "$d/usr/lib/os-release"
+    sed -i "s/^PRETTY_NAME=.*/PRETTY_NAME=\"Marea $v\"/; s/^VERSION=.*/VERSION=\"$v, basada en Debian 13\"/" "$d"/usr/{lib,share/marea}/os-release
     # El ajuste cambia también en el paquete: así se ve que dpkg respeta el del usuario.
     [ -f "$d/etc/sysctl.d/60-marea.conf" ]
     echo "# versión $v" >> "$d/etc/sysctl.d/60-marea.conf"

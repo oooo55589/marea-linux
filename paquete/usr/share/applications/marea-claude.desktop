@@ -2,7 +2,7 @@
 Type=Application
 Name=Claude Code
 Comment=Se descarga de su web la primera vez
-Exec=xfce4-terminal --title=Claude\ Code -x marea-asistente claude
+Exec=xfce4-terminal "--title=Claude Code" -x marea-asistente claude
 Icon=marea-claude
 Categories=Development;
 Keywords=ia;claude;
