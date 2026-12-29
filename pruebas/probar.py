@@ -141,10 +141,17 @@ class Maquina:
             time.sleep(0.15)
             self.pedir("input-send-event", events=[{"type": "btn", "data": {"button": "left", "down": abajo}}])
 
-    def seguir(self, modo, limite, clave=None):
+    def listo(self):
+        """Espera a que el escritorio termine de cargar: la máquina de GitHub a veces va lenta."""
+        if not self.buscar("primeros pasos", 300):
+            self.foto("sin-escritorio")
+            raise RuntimeError("el escritorio no aparece")
+        time.sleep(10)
+
+    def seguir(self, modo, limite, clave=None, intentos=2):
         """Lanza dentro.sh en una terminal y atiende sus peticiones hasta @@FIN."""
         self.teclas("ctrl", "alt", "t")
-        time.sleep(5)
+        time.sleep(8)
         self.escribir("sudo mount -L PRUEBAS /mnt")
         self.teclas("ret")
         time.sleep(3)
@@ -163,6 +170,9 @@ class Maquina:
                 resto += self.serie.recv(65536)
             except TimeoutError:
                 if not vivo and time.time() > inicio + 60:
+                    if intentos > 1:
+                        self.foto("reintento")
+                        return self.seguir(modo, limite, clave, intentos - 1)
                     break
                 continue
             *lineas, resto = resto.split(b"\n")
@@ -197,6 +207,7 @@ def uefi():
         for espera, nombre in ((4, "menu-4s"), (3, "menu-7s"), (11, "arrancando"), (22, "a-los-40s"), (35, "inicio")):
             time.sleep(espera)
             m.foto(nombre)
+        m.listo()
         m.seguir("uefi", 1200)
     finally:
         m.apagar()
@@ -205,7 +216,7 @@ def uefi():
 def bios():
     m = Maquina("bios", uefi=False, red=False)
     try:
-        time.sleep(75)
+        m.listo()
         m.foto("inicio-sin-internet")
         m.seguir("bios", 1800)
     finally:
@@ -215,7 +226,7 @@ def bios():
 def poca():
     m = Maquina("poca", uefi=False, red=True, memoria=3072)
     try:
-        time.sleep(90)
+        m.listo()
         m.foto("inicio-3gb")
         m.seguir("poca", 600)
     finally:
@@ -225,7 +236,7 @@ def poca():
 def aspecto():
     m = Maquina("aspecto", uefi=True, red=False)
     try:
-        time.sleep(60)
+        m.listo()
         m.seguir("aspecto", 600)
     finally:
         m.apagar()
@@ -236,7 +247,7 @@ def instalar():
     subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", str(disco), "40G"], check=True)
     m = Maquina("instalar", uefi=True, red=False, disco=disco)
     try:
-        time.sleep(75)
+        m.listo()
         m.foto("en-vivo")
         m.seguir("instalar", 300)
         for paso in ("bienvenida", "ubicacion", "teclado"):
@@ -278,11 +289,11 @@ def instalar():
     # Segundo arranque: solo el disco, sin la ISO.
     d = Maquina("instalado", uefi=True, red=True, disco=disco, iso=False, vars_=m.dir / "vars.fd")
     try:
-        time.sleep(60)
+        d.buscar("iniciar sesión", 300)
         d.foto("entrada")
         d.escribir(CLAVE)
         d.teclas("ret")
-        time.sleep(45)
+        d.listo()
         d.foto("escritorio")
         d.seguir("instalado", 1500, CLAVE)
     finally:
