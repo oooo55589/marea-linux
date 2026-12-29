@@ -259,9 +259,13 @@ def instalar():
         m.foto("usuario")
         m.pulsar("siguiente")
         m.foto("resumen")
-        m.pulsar("instalar")
+        m.teclas("alt", "i")
+        time.sleep(3)
         m.foto("confirmacion")
-        m.pulsar("instalar ahora")
+        if m.buscar("instalar ahora", 10):
+            m.pulsar("instalar ahora")
+        else:
+            m.teclas("alt", "i")
         inicio = time.time()
         while time.time() < inicio + 2400:
             m.foto("instalando")
