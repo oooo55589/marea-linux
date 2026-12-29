@@ -1,6 +1,6 @@
 """Arranca la ISO en QEMU como si fuera un USB y sigue las órdenes de dentro.sh.
 
-Uso: python3 probar.py MAREA.iso CARPETA_RESULTADOS [uefi] [bios] [poca] [instalar]
+Uso: python3 probar.py MAREA.iso CARPETA_RESULTADOS [uefi] [bios] [poca] [aspecto] [instalar]
 
 La ISO no se modifica. El guion de pruebas va en un segundo disco virtual y se lanza tecleando
 en una terminal, como haría una persona. Dentro escribe por el puerto serie:
@@ -79,7 +79,9 @@ class Maquina:
         self.qmp.flush()
         while True:
             r = json.loads(self.qmp.readline())
-            if "return" in r or "error" in r:
+            if "error" in r:
+                raise RuntimeError(r["error"]["desc"])
+            if "return" in r:
                 return r
 
     def foto(self, nombre):
@@ -220,6 +222,15 @@ def poca():
         m.apagar()
 
 
+def aspecto():
+    m = Maquina("aspecto", uefi=True, red=False)
+    try:
+        time.sleep(60)
+        m.seguir("aspecto", 600)
+    finally:
+        m.apagar()
+
+
 def instalar():
     disco = Path(tempfile.mkdtemp()) / "disco.qcow2"
     subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", str(disco), "40G"], check=True)
@@ -281,7 +292,7 @@ def instalar():
 for parte in PARTES:
     anotar(f"\n### {parte}")
     try:
-        {"uefi": uefi, "bios": bios, "poca": poca, "instalar": instalar}[parte]()
+        {"uefi": uefi, "bios": bios, "poca": poca, "aspecto": aspecto, "instalar": instalar}[parte]()
     except Exception as error:  # una parte rota no debe ocultar las demás
         anotar(f"FALLO {parte}: {error!r}")
 anotar(f"\n{len(fallos)} fallos")

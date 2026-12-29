@@ -1,5 +1,5 @@
 name: Repetir pruebas
-# Prueba una ISO ya publicada, sin construirla otra vez. Se lanza al cambiar pruebas/repetir.txt («etiqueta parte...»).
+# Prueba una ISO ya publicada, sin construirla otra vez. Se lanza al cambiar pruebas/repetir.txt (JSON con «etiqueta» y «partes»).
 on:
   push:
     branches: [main]
@@ -11,12 +11,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  leer:
+    runs-on: ubuntu-latest
+    outputs:
+      pedido: ${{ steps.leer.outputs.pedido }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: leer
+        run: echo "pedido=$(jq -c . pruebas/repetir.txt)" >> "$GITHUB_OUTPUT"
+
   probar:
+    needs: leer
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: ${{ fromJSON(needs.leer.outputs.pedido).partes }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
+      etiqueta: ${{ fromJSON(needs.leer.outputs.pedido).etiqueta }}
+      zip: repetida-${{ github.run_number }}-${{ matrix.parte }}.zip
     steps:
       - uses: actions/checkout@v4
       - name: Preparar
@@ -27,8 +43,6 @@ jobs:
           sudo chmod 666 /dev/kvm
       - name: Descargar, unir y probar
         run: |
-          read -r etiqueta partes < pruebas/repetir.txt
-          echo "etiqueta=$etiqueta" >> "$GITHUB_ENV"
           mkdir iso && cd iso
           gh release download "$etiqueta" -p '*.parte' -p '*.iso.sha256' -p partes.sha256
           sha256sum -c partes.sha256
@@ -36,10 +50,10 @@ jobs:
           cat "$iso".*.parte > "$iso" && rm ./*.parte
           sha256sum -c "$iso.sha256"
           cd ..
-          python3 pruebas/probar.py "iso/$iso" resultados $partes
+          python3 pruebas/probar.py "iso/$iso" resultados ${{ matrix.parte }}
       - name: Guardar resultados en la versión
         if: always()
         run: |
           mkdir -p resultados && touch resultados/informe.txt
-          (cd resultados && zip -qr "../pruebas-repetidas-${{ github.run_number }}.zip" .)
-          gh release upload "$etiqueta" "pruebas-repetidas-${{ github.run_number }}.zip"
+          (cd resultados && zip -qr "../$zip" .)
+          gh release upload "$etiqueta" "$zip"
