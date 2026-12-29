@@ -1,3 +1,2 @@
 #!/bin/sh
-# Compositor con tarjeta gráfica; si no se puede, por software y sin perder el escritorio.
-picom --config /etc/xdg/picom.conf || exec picom --config /etc/xdg/picom.conf --backend xrender --no-vsync
+exec picom --config /etc/xdg/picom.conf

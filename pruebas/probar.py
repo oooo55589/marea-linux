@@ -1,6 +1,6 @@
 """Arranca la ISO en QEMU como si fuera un USB y sigue las órdenes de dentro.sh.
 
-Uso: python3 probar.py MAREA.iso CARPETA_RESULTADOS [uefi] [bios] [poca] [aspecto] [instalar]
+Uso: python3 probar.py MAREA.iso CARPETA_RESULTADOS [uefi] [bios] [poca] [instalar]
 
 La ISO no se modifica. El guion de pruebas va en un segundo disco virtual y se lanza tecleando
 en una terminal, como haría una persona. Dentro escribe por el puerto serie:
@@ -118,12 +118,12 @@ class Maquina:
                 return None
             time.sleep(3)
 
-    def pulsar(self, frase, limite=60, abajo=0):
+    def pulsar(self, frase, limite=60):
         lugar = self.buscar(frase, limite)
         if not lugar:
             self.foto("no-encuentro")
             raise RuntimeError(f"no aparece «{frase}» en pantalla")
-        self.clic(lugar[0], lugar[1] + abajo)
+        self.clic(*lugar)
         time.sleep(3)
 
     def teclas(self, *nombres):
@@ -233,15 +233,6 @@ def poca():
         m.apagar()
 
 
-def aspecto():
-    m = Maquina("aspecto", uefi=True, red=False)
-    try:
-        m.listo()
-        m.seguir("aspecto", 600)
-    finally:
-        m.apagar()
-
-
 def instalar():
     disco = Path(tempfile.mkdtemp()) / "disco.qcow2"
     subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", str(disco), "40G"], check=True)
@@ -254,13 +245,12 @@ def instalar():
             m.buscar("siguiente")
             m.foto(paso)
             m.pulsar("siguiente")
-        m.buscar("borrar disco")
+        m.buscar("borrar el disco")
         m.foto("particiones")
-        m.pulsar("borrar disco")
+        m.pulsar("borrar el disco")
         m.foto("borrar-elegido")
         m.pulsar("siguiente")
-        m.pulsar("su nombre", abajo=32)
-        m.escribir("Prueba")
+        m.escribir("Prueba")  # el instalador ya deja el cursor en el nombre
         for _ in range(3):  # usuario y nombre del equipo se rellenan solos
             m.teclas("tab")
         m.escribir(CLAVE)
@@ -303,7 +293,7 @@ def instalar():
 for parte in PARTES:
     anotar(f"\n### {parte}")
     try:
-        {"uefi": uefi, "bios": bios, "poca": poca, "aspecto": aspecto, "instalar": instalar}[parte]()
+        {"uefi": uefi, "bios": bios, "poca": poca, "instalar": instalar}[parte]()
     except Exception as error:  # una parte rota no debe ocultar las demás
         anotar(f"FALLO {parte}: {error!r}")
 anotar(f"\n{len(fallos)} fallos")

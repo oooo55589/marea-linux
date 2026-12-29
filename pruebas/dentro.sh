@@ -52,7 +52,6 @@ uefi() {
     systemd-analyze
     systemd-analyze blame | head -12
     echo "Segundos desde el núcleo hasta la barra: $(ps -o lstart= -C xfce4-panel | head -1) / $(uptime -s)"
-    zramctl
     cat /etc/apt/sources.list
     echo "Firmware: $(ls /lib/firmware/iwlwifi-* | wc -l) de wifi Intel, $(ls /lib/firmware/i915 | wc -l) de gráficos Intel"
 
@@ -100,7 +99,7 @@ poca() { # 3 GB de memoria: el escritorio va y la IA avisa en vez de colgar el e
     curl -s http://127.0.0.1:11434/api/ps | tee /tmp/ps.json; echo
     si "la IA no se carga sin memoria" grep -q '"models":\[\]' /tmp/ps.json
     fuera marea-chat
-    echo "Memoria con el navegador abierto (MB):"; free -m; zramctl
+    echo "Memoria con el navegador abierto (MB):"; free -m
 }
 
 instalar() {
@@ -109,28 +108,6 @@ instalar() {
     si "el instalador se abre" pgrep -x calamares
     cat /tmp/salida.txt | tail -20
     si "el instalador no toca el disco al abrirse" sh -c "! lsblk -no PARTTYPE /dev/vda | grep -q ."
-}
-
-aspecto() { # Compara formas de componer la pantalla: en cada foto debe verse lo recién escrito.
-    fuera firefox-esr; fuera marea-bienvenida
-    xfconf-query -c xfce4-desktop -lv
-    foto original
-    probar_picom() {
-        n=$1; shift
-        pkill -x picom; sleep 1
-        [ $# -gt 0 ] && { sed "$1" /etc/xdg/picom.conf > /tmp/picom.conf; abre picom --config /tmp/picom.conf; sleep 3; tail -3 /tmp/salida.txt; }
-        abre marea-bienvenida; sleep 5
-        abre xfce4-terminal --title="Prueba $n"; sleep 5
-        escribe "echo hola"; teclas ret; foto "$n"
-        teclas meta_l; sleep 1; foto "$n-menu"; teclas esc
-        fuera xfce4-terminal; fuera marea-bienvenida
-    }
-    probar_picom sin-picom
-    probar_picom sin-damage 's/^use-damage.*/use-damage = false;/'
-    probar_picom sin-vsync 's/^vsync.*/vsync = false;/'
-    probar_picom sin-ambos 's/^use-damage.*/use-damage = false;/; s/^vsync.*/vsync = false;/'
-    probar_picom xrender 's/"glx"/"xrender"/; s/^vsync.*/vsync = false;/'
-    probar_picom sin-animar 's/preset = "[a-z-]*"/preset = "none"/'
 }
 
 instalado() { # arranque desde el disco, sin la ISO

@@ -28,6 +28,11 @@ chmod 755 /usr/local/bin/*
 # Los iconos se nombran «marea-*»; Papirus los hereda de hicolor.
 gtk-update-icon-cache -f /usr/share/icons/hicolor || true
 fc-cache -f
+# El fondo de fábrica de XFCE pasa a ser el de Marea, en cualquier pantalla y desde el primer momento.
+for f in /usr/share/backgrounds/xfce/*.*; do
+    dpkg-divert --add --rename --divert "$f.xfce" "$f"
+    ln -s /usr/share/backgrounds/marea/fondo.png "$f"
+done
 update-alternatives --set x-terminal-emulator /usr/bin/xfce4-terminal.wrapper
 update-alternatives --set x-www-browser /usr/bin/firefox-esr
 

@@ -1,15 +1,5 @@
 #!/bin/sh
-# Al entrar: fondo de pantalla, bienvenida y, en cuanto hay internet, el navegador en Google.
-fondo=/usr/share/backgrounds/marea/fondo.png
-for pantalla in $(xrandr --query | awk '/ connected/ {print $1}'); do
-    for escritorio in 0 1; do
-        ruta=/backdrop/screen0/monitor$pantalla/workspace$escritorio
-        xfconf-query -c xfce4-desktop -p "$ruta/last-image" >/dev/null 2>&1 && continue
-        xfconf-query -c xfce4-desktop -p "$ruta/last-image" -n -t string -s "$fondo"
-        xfconf-query -c xfce4-desktop -p "$ruta/image-style" -n -t int -s 5
-    done
-done
-
+# Al entrar: bienvenida y, en cuanto hay internet, el navegador en Google.
 [ -e "$HOME/.config/marea/sin-inicio" ] && exit 0
 
 marea-bienvenida &
