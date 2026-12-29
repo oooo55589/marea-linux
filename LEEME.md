@@ -96,9 +96,9 @@ Marea usa los controladores libres. En los portátiles con gráfica Intel y NVID
 
 En máquina virtual: arranque en UEFI con Secure Boot y en BIOS antigua, escritorio, navegador, IA sin internet e instalación completa borrando el disco (en UEFI).
 
-En un ordenador real: se ha instalado en un HP Pavilion.
+En un ordenador real: arranca en un HP Pavilion. La instalación en un ordenador real está sin confirmar.
 
-Sin probar: otros ordenadores reales, «Gráficos seguros», instalar en BIOS antigua, con cifrado o junto a otro sistema.
+Sin probar: otros ordenadores, «Gráficos seguros», instalar en BIOS antigua, con cifrado o junto a otro sistema.
 
 **Pendiente:** en una de las pruebas de instalación en máquina virtual, la pantalla se quedó negra al entrar por primera vez. No se ha repetido, pero la causa sigue sin aclarar.
 
