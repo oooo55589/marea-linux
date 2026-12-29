@@ -37,6 +37,8 @@ Si ya tienes `marea-1.0.iso` en `Claude Apps\Sistema operativo`, está unida y c
 3. En Etcher: **Flash from file** (elige la ISO), **Select target** (elige tu USB; mira bien el nombre y el tamaño) y **Flash**.
 4. Al terminar, Windows puede ofrecer «formatear el disco». Di que **no**.
 
+También sirve **Rufus** (<https://rufus.ie>): elige tu USB y la ISO, pulsa **Empezar** y, cuando pregunte cómo grabarla, marca **Escribir en modo Imagen DD**. También borra todo el USB.
+
 ## 3. Arrancar desde el USB
 
 1. Apaga el ordenador de pruebas y enchufa el USB.
@@ -94,6 +96,10 @@ Marea usa los controladores libres. En los portátiles con gráfica Intel y NVID
 
 En máquina virtual: arranque en UEFI con Secure Boot y en BIOS antigua, escritorio, navegador, IA sin internet e instalación completa borrando el disco (en UEFI).
 
-Sin probar: ordenadores reales, «Gráficos seguros», instalar en BIOS antigua, con cifrado o junto a otro sistema.
+En un ordenador real: se ha instalado en un HP Pavilion.
+
+Sin probar: otros ordenadores reales, «Gráficos seguros», instalar en BIOS antigua, con cifrado o junto a otro sistema.
+
+**Pendiente:** en una de las pruebas de instalación en máquina virtual, la pantalla se quedó negra al entrar por primera vez. No se ha repetido, pero la causa sigue sin aclarar.
 
 Si al entrar en Marea ya instalada la pantalla se queda negra, mueve el ratón o pulsa una tecla y escribe otra vez la contraseña.
