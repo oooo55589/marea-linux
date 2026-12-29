@@ -13,7 +13,7 @@ si() { nombre=$1; shift; if "$@" >/tmp/si.txt 2>&1; then echo "BIEN  $nombre"; e
 no() { nombre=$1; shift; if "$@" >/tmp/si.txt 2>&1; then echo "FALLO $nombre: $(head -c 400 /tmp/si.txt)"; else echo "BIEN  $nombre"; fi; }
 hasta() { limite=$1; shift; while [ "$limite" -gt 0 ]; do "$@" >/dev/null 2>&1 && return 0; sleep 2; limite=$((limite - 2)); done; return 1; }
 # El proceso principal de Firefox: el del sistema se llama por su ruta, no por su nombre corto.
-zorro() { pgrep -o -f '^([^ ]*/)?firefox-esr( |$)'; } # sin su ayudante /usr/lib/firefox-esr/crashhelper
+zorro() { pgrep -f '^([^ ]*/)?firefox-esr( |$)' | grep -m1 .; } # el PID más bajo: sus ayudantes nacen después y «pgrep -o» empata
 icono() { # ARCHIVO [ver]: lo abre como el menú, o solo comprueba que se entiende
     python3 - "$@" <<'PY'
 import sys
