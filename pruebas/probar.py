@@ -259,6 +259,15 @@ def diagnostico():
         m.apagar()
 
 
+def firefox():
+    m = Maquina("firefox", uefi=True, red=True)
+    try:
+        m.listo()
+        m.seguir("firefox", 1500)
+    finally:
+        m.apagar()
+
+
 def carga(memoria):
     m = Maquina(f"carga{memoria // 1024}", uefi=True, red=True, memoria=memoria)
     try:
@@ -390,7 +399,7 @@ def actualizar():
 for parte in PARTES:
     anotar(f"\n### {parte}")
     try:
-        {"uefi": uefi, "bios": bios, "poca": poca, "instalar": instalar, "actualizar": actualizar, "apps": apps, "diagnostico": diagnostico,
+        {"uefi": uefi, "bios": bios, "poca": poca, "instalar": instalar, "actualizar": actualizar, "apps": apps, "firefox": firefox, "diagnostico": diagnostico,
          "carga8g": lambda: carga(8192), "carga16g": lambda: carga(16384)}[parte.rstrip("0123456789")]()
     except Exception as error:  # una parte rota no debe ocultar las demás
         anotar(f"FALLO {parte}: {error!r}")

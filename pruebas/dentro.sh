@@ -298,6 +298,40 @@ roto() { # errores del sistema y procesos caídos desde el arranque
     sudo journalctl -b --no-pager -o short-monotonic | grep -iE 'segfault|general protection|trap |oom|out of memory|I/O error|squashfs error|core-dump|dumped core|exited on signal|SIGILL|SIGBUS|crash' | cut -c1-260 | tail -25
 }
 
+vivo() { # QUÉ_SE_HIZO: ¿sigue el mismo Firefox y sin caídas nuevas?
+    c=$(find ~/.mozilla -name '*.extra' | wc -l)
+    if [ "$(pgrep -o -x firefox-esr)" = "$principal" ] && [ "$c" = "$caidas" ]; then echo "BIEN  Firefox sigue tras $1"
+    else echo "FALLO Firefox tras $1: proceso $principal -> $(pgrep -o -x firefox-esr), caídas $caidas -> $c"; foto "caida"; fi
+    caidas=$c; principal=$(pgrep -o -x firefox-esr)
+}
+
+firefox() { # lo que la persona contó: Ctrl+C, páginas de acceso y Firefox abierto desde una terminal
+    fuera marea-bienvenida; pkill -x firefox-esr; hasta 20 sh -c '! pgrep -x firefox-esr'; caidas=0
+    abre xfce4-terminal --title=Lanzador -x sh -c 'xdg-open https://example.com; sleep 900'
+    hasta 40 pgrep -x firefox-esr; sleep 12; principal=$(pgrep -o -x firefox-esr); foto desde-terminal
+    ps -eo pid,ppid,pgid,sid,tty,comm | grep -E 'firefox|exo|xdg|PID'
+    p=$(pgrep -f 'sleep 900' | head -1); kill -INT -- "-$(ps -o pgid= -p "$p" | tr -d ' ')"; sleep 5; vivo "Ctrl+C en la terminal que lo abrió"
+    fuera xfce4-terminal; sleep 4; vivo "cerrar esa terminal"
+    pgrep -x firefox-esr >/dev/null || { abre firefox-esr https://example.com; sleep 15; principal=$(pgrep -o -x firefox-esr); }
+
+    for u in https://es.wikipedia.org/wiki/Marea https://github.com/login https://accounts.google.com https://claude.ai/login https://auth.openai.com/log-in; do
+        firefox-esr --new-tab "$u" >/dev/null 2>&1; sleep 14
+        teclas ctrl a; teclas ctrl c; sleep 2; vivo "Ctrl+C en $u"
+        teclas tab; teclas tab; escribe "prueba"; teclas ctrl a; teclas ctrl c; teclas ctrl v; teclas ctrl v; sleep 3; vivo "copiar y pegar en $u"
+        teclas shift f10; sleep 2; teclas esc; foto "pagina"
+    done
+    for t in "ctrl o" "ctrl s" "ctrl p" "ctrl f" "ctrl shift b"; do
+        # shellcheck disable=SC2086
+        teclas $t; sleep 6; foto "tecla"; teclas esc; sleep 2; vivo "$t"
+    done
+    echo "Dónde quedan los informes de Firefox si se fuerza una caída:"
+    pkill -SEGV -o -x firefox-esr; sleep 12; foto forzada
+    find ~/.mozilla -name '*.extra' -o -name '*.dmp'
+    extra=$(find ~/.mozilla -name '*.extra' | head -1)
+    [ -z "$extra" ] || python3 -c 'import json,sys; print(sorted(json.load(open(sys.argv[1]))))' "$extra"
+    roto
+}
+
 carga() { # uso real en vivo: muchas pestañas, vídeo, WebGL y la IA cargada a la vez
     fuera marea-bienvenida
     ls /usr/lib/firefox-esr | tr '\n' ' '; echo; df -h / /dev/shm /tmp
