@@ -13,7 +13,7 @@ si() { nombre=$1; shift; if "$@" >/tmp/si.txt 2>&1; then echo "BIEN  $nombre"; e
 no() { nombre=$1; shift; if "$@" >/tmp/si.txt 2>&1; then echo "FALLO $nombre: $(head -c 400 /tmp/si.txt)"; else echo "BIEN  $nombre"; fi; }
 hasta() { limite=$1; shift; while [ "$limite" -gt 0 ]; do "$@" >/dev/null 2>&1 && return 0; sleep 2; limite=$((limite - 2)); done; return 1; }
 # El proceso principal de Firefox: el del sistema se llama por su ruta, no por su nombre corto.
-zorro() { pgrep -o -f '^[^ ]*firefox-esr'; }
+zorro() { pgrep -o -f '^([^ ]*/)?firefox-esr( |$)'; } # sin su ayudante /usr/lib/firefox-esr/crashhelper
 icono() { # ARCHIVO [ver]: lo abre como el menú, o solo comprueba que se entiende
     python3 - "$@" <<'PY'
 import sys
@@ -355,7 +355,9 @@ medir() { # una línea por minuto: qué recurso se va agotando
 }
 
 abren() { # MOMENTO: ¿se abren programas nuevos?
-    for t in "xfce4-terminal --disable-server --title=Nueva -x sleep 20:x" "firefox-esr --no-remote --profile /tmp/p$(date +%s) about:blank:x"; do
+    # La carpeta tiene que existir: si no, Firefox solo enseña «falta el perfil».
+    perfil=$(mktemp -d /tmp/pXXXX)
+    for t in "xfce4-terminal --disable-server --title=Nueva -x sleep 20:x" "firefox-esr --no-remote --profile $perfil about:blank:x"; do
         orden=${t%:*}
         # shellcheck disable=SC2086
         setsid -f $orden >/tmp/abre.txt 2>&1; sleep 14
@@ -431,16 +433,16 @@ sinusb() { # el USB deja de responder: lo que no esté ya en memoria no se puede
 carga() { # uso real en vivo: muchas pestañas, vídeo, WebGL y la IA cargada a la vez
     fuera marea-bienvenida
     ls /usr/lib/firefox-esr | tr '\n' ' '; echo; df -h / /dev/shm /tmp
-    principal=$(pgrep -o -f firefox-esr)
+    principal=$(zorro)
     n=0
     for u in https://es.wikipedia.org/wiki/Espa%C3%B1a https://www.openstreetmap.org/#map=14/40.4168/-3.7038 https://get.webgl.org/ https://www.youtube.com/watch?v=aqz-KE-bpKQ https://elpais.com https://github.com/torvalds/linux https://www.google.com/maps https://web.whatsapp.com https://www.twitch.tv https://upload.wikimedia.org/wikipedia/commons/transcoded/c/c0/Big_Buck_Bunny_4K.webm/Big_Buck_Bunny_4K.webm.720p.vp9.webm; do
         firefox-esr --new-tab "$u" >/dev/null 2>&1; sleep 12; n=$((n + 1)); foto "pestana-$n"
     done
-    si "Firefox sigue vivo con 10 pestañas" test "$(pgrep -o -f firefox-esr)" = "$principal"
+    si "Firefox sigue vivo con 10 pestañas" test "$(zorro)" = "$principal"
     echo "Memoria:"; free -m; df -h / /dev/shm; roto
     abre marea-chat; sleep 4; escribe "Cuentame un cuento largo."; teclas ret; sleep 90; foto con-ia
     for n in 1 2 3 4 5 6; do teclas ctrl tab; sleep 10; done; foto con-ia-y-pestanas
-    si "Firefox sigue vivo con la IA cargada" test "$(pgrep -o -f firefox-esr)" = "$principal"
+    si "Firefox sigue vivo con la IA cargada" test "$(zorro)" = "$principal"
     echo "Procesos de Firefox: $(pgrep -c -f firefox-esr)"; free -m; df -h / /dev/shm
     setsid -f xfce4-terminal --title=Codex -x marea-asistente codex >/dev/null 2>&1; sleep 15; foto codex-con-carga
     si "codex abre con carga" pgrep -x codex
