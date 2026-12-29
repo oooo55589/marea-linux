@@ -1,1 +1,8 @@
-{"etiqueta": "v1.0-3", "partes": ["diagnostico1", "diagnostico2"]}
+{
+ "etiqueta": "v1.0-3",
+ "partes": [
+  "carga8g",
+  "carga16g"
+ ],
+ "notas": "Versión en pruebas. En máquina virtual funcionan el arranque, el escritorio, el navegador y la IA sin internet. De 4 instalaciones de prueba, 1 se quedó con la pantalla negra al entrar por primera vez y las otras 3 fueron bien; la causa no está aclarada. Instrucciones en LEEME.md."
+}

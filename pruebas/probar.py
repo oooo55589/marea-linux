@@ -1,19 +1,23 @@
 """Arranca la ISO en QEMU como si fuera un USB y sigue las órdenes de dentro.sh.
 
-Uso: python3 probar.py MAREA.iso CARPETA_RESULTADOS [uefi] [bios] [poca] [instalar]
+Uso: python3 probar.py MAREA.iso CARPETA_RESULTADOS [uefi] [bios] [poca] [instalar] [actualizar]
 
 La ISO no se modifica. El guion de pruebas va en un segundo disco virtual y se lanza tecleando
 en una terminal, como haría una persona. Dentro escribe por el puerto serie:
   @@HOLA | @@FOTO nombre | @@TECLAS a b | @@ESCRIBE texto | @@SINRED | @@FIN
 y todo lo demás se guarda en informe.txt.
+«actualizar» necesita los .deb en la carpeta paquetes/ junto a la ISO y el puerto 8000 libre.
 """
 import csv
+import functools
+import http.server
 import json
 import shutil
 import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -62,6 +66,7 @@ class Maquina:
         self.serie = self.enchufe("serie")
         self.qmp = self.enchufe("qmp").makefile("rw")
         self.qmp.readline()
+        self.reinicios = 0
         self.pedir("qmp_capabilities")
 
     def enchufe(self, nombre):
@@ -79,6 +84,7 @@ class Maquina:
         self.qmp.flush()
         while True:
             r = json.loads(self.qmp.readline())
+            self.reinicios += r.get("event") == "RESET"
             if "error" in r:
                 raise RuntimeError(r["error"]["desc"])
             if "return" in r:
@@ -148,7 +154,16 @@ class Maquina:
             raise RuntimeError("el escritorio no aparece")
         time.sleep(10)
 
-    def seguir(self, modo, limite, clave=None, intentos=2):
+    def esperar_reinicio(self, antes, limite=300):
+        """Espera el RESET de QEMU: hasta entonces la pantalla que se ve es la de antes."""
+        fin = time.time() + limite
+        while self.reinicios == antes:
+            if time.time() > fin:
+                raise RuntimeError("la máquina no se reinicia")
+            time.sleep(3)
+            self.pedir("query-status")  # los avisos de QEMU se leen al pedir algo
+
+    def seguir(self, modo, limite, clave=None, intentos=2, root=False):
         """Lanza dentro.sh en una terminal y atiende sus peticiones hasta @@FIN."""
         self.teclas("ctrl", "alt", "t")
         time.sleep(8)
@@ -159,7 +174,9 @@ class Maquina:
             self.escribir(clave)
             self.teclas("ret")
             time.sleep(3)
-        self.escribir(f"sudo chmod 666 /dev/ttyS0; setsid -f sh /mnt/dentro.sh {modo}; exit")
+        # Como root va con systemd-run: en el sistema instalado sudo pide contraseña y sin terminal no puede.
+        self.escribir(f"sudo systemd-run sh /mnt/dentro.sh {modo}; exit" if root else
+                      f"sudo chmod 666 /dev/ttyS0; setsid -f sh /mnt/dentro.sh {modo}; exit")
         self.foto("terminal")
         self.teclas("ret")
         inicio, resto, vivo = time.time(), b"", False
@@ -172,7 +189,7 @@ class Maquina:
                 if not vivo and time.time() > inicio + 60:
                     if intentos > 1:
                         self.foto("reintento")
-                        return self.seguir(modo, limite, clave, intentos - 1)
+                        return self.seguir(modo, limite, clave, intentos - 1, root)
                     break
                 continue
             *lineas, resto = resto.split(b"\n")
@@ -242,7 +259,17 @@ def diagnostico():
         m.apagar()
 
 
-def instalar():
+def carga(memoria):
+    m = Maquina(f"carga{memoria // 1024}", uefi=True, red=True, memoria=memoria)
+    try:
+        m.listo()
+        m.seguir("carga", 1800)
+    finally:
+        m.apagar()
+
+
+def instalar_en_disco():
+    """Instala en un disco virtual nuevo; devuelve el disco y las variables UEFI para arrancarlo."""
     disco = Path(tempfile.mkdtemp()) / "disco.qcow2"
     subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", str(disco), "40G"], check=True)
     m = Maquina("instalar", uefi=True, red=False, disco=disco)
@@ -288,36 +315,73 @@ def instalar():
         anotar(f"BIEN  instalación completa en {(time.time() - inicio) / 60:.0f} minutos")
     finally:
         m.apagar()
+    return disco, m.dir / "vars.fd"
 
-    # Segundo arranque: solo el disco, sin la ISO.
-    d = Maquina("instalado", uefi=True, red=True, disco=disco, iso=False, vars_=m.dir / "vars.fd")
-    try:
-        d.buscar("iniciar sesión", 300)
-        d.foto("entrada")
+
+def entrar(d, aviso=None):
+    """Entra con la contraseña en el sistema instalado; «aviso» es un texto que debe salir nada más entrar."""
+    d.buscar("iniciar sesión", 300)
+    d.foto("entrada")
+    d.escribir(CLAVE)
+    d.foto("clave")
+    d.teclas("ret")
+    if aviso:  # la notificación dura poco: se busca antes que nada
+        anotar(f"{'BIEN ' if d.buscar(aviso, 120) else 'FALLO'} aviso «{aviso}» al entrar")
+        d.foto("aviso")
+    for espera in (3, 12, 30):
+        time.sleep(espera)
+        d.foto("tras-entrar")
+    if not d.buscar("primeros pasos", 60):
+        anotar("AVISO la primera entrada no llegó al escritorio; se repite")
+        d.teclas("shift")
+        time.sleep(5)
+        d.foto("segundo-intento")
         d.escribir(CLAVE)
-        d.foto("clave")
         d.teclas("ret")
-        for espera in (3, 12, 30):
-            time.sleep(espera)
-            d.foto("tras-entrar")
-        if not d.buscar("primeros pasos", 60):
-            anotar("AVISO la primera entrada no llegó al escritorio; se repite")
-            d.teclas("shift")
-            time.sleep(5)
-            d.foto("segundo-intento")
-            d.escribir(CLAVE)
-            d.teclas("ret")
-        d.listo()
-        d.foto("escritorio")
+    d.listo()
+    d.foto("escritorio")
+
+
+def instalar():
+    disco, variables = instalar_en_disco()
+    # Segundo arranque: solo el disco, sin la ISO.
+    d = Maquina("instalado", uefi=True, red=True, disco=disco, iso=False, vars_=variables)
+    try:
+        entrar(d)
         d.seguir("instalado", 1500, CLAVE)
     finally:
         d.apagar()
 
 
+def actualizar():
+    repos = Path(tempfile.mkdtemp(prefix="repos-"))
+    subprocess.run(["bash", str(AQUI / "repos.sh"), str(ISO.parent / "paquetes"), str(repos)], check=True)
+    # Desde la máquina virtual, este equipo es 10.0.2.2.
+    servidor = http.server.ThreadingHTTPServer(("127.0.0.1", 8000),
+                                               functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(repos)))
+    threading.Thread(target=servidor.serve_forever, daemon=True).start()
+    try:
+        disco, variables = instalar_en_disco()
+        d = Maquina("actualizar", uefi=True, red=True, disco=disco, iso=False, vars_=variables)
+        try:
+            for fase, limite in ((1, 2400), (2, 1500), (3, 1500)):
+                antes = d.reinicios
+                entrar(d, "actualizado" if fase == 2 else None)
+                d.seguir(f"actualizar{fase}", limite, CLAVE, root=True)
+                if fase < 3:
+                    d.esperar_reinicio(antes)
+        finally:
+            d.apagar()
+    finally:
+        servidor.shutdown()
+        servidor.server_close()
+
+
 for parte in PARTES:
     anotar(f"\n### {parte}")
     try:
-        {"uefi": uefi, "bios": bios, "poca": poca, "instalar": instalar, "diagnostico": diagnostico}[parte.rstrip("0123456789")]()
+        {"uefi": uefi, "bios": bios, "poca": poca, "instalar": instalar, "actualizar": actualizar, "diagnostico": diagnostico,
+         "carga8g": lambda: carga(8192), "carga16g": lambda: carga(16384)}[parte.rstrip("0123456789")]()
     except Exception as error:  # una parte rota no debe ocultar las demás
         anotar(f"FALLO {parte}: {error!r}")
 anotar(f"\n{len(fallos)} fallos")

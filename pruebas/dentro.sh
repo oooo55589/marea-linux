@@ -1,6 +1,7 @@
 #!/bin/sh
 # Pruebas que corren dentro de la máquina virtual, con el usuario de la sesión en vivo.
-# Habla con probar.py por el puerto serie. Uso: sh dentro.sh uefi|bios|poca|instalar|instalado|diagnostico
+# Habla con probar.py por el puerto serie. Uso: sh dentro.sh uefi|bios|poca|instalar|instalado|diagnostico|actualizar1|2|3
+# Las fases actualizar* corren como root.
 exec >/dev/ttyS0 2>&1
 echo; echo "@@HOLA"
 
@@ -134,6 +135,103 @@ instalado() { # arranque desde el disco, sin la ISO
     escribe "Que es una marea? Dilo en una frase."; teclas ret; sleep 60; foto ia
 }
 
+# Actualizaciones automáticas, contra los repositorios de repos.sh que sirve probar.py.
+version() { dpkg-query -W -f='${Version}' marea-sistema; }
+paquete() { dpkg-query -W -f='${db:Status-Abbrev}' marea-sistema; }
+reposo() { hasta 900 sh -c '! systemctl show -p ActiveState --value apt-daily.service apt-daily-upgrade.service | grep -qE "ing$"' || echo "FALLO apt sigue ocupado"; }
+datos() { si "archivo del usuario y ajuste modificado intactos" sha256sum -c /var/lib/marea-prueba/sumas; }
+
+fuente() { # REPO
+    reposo
+    si "clave de pruebas descargada" curl -sfm 30 -o /usr/share/keyrings/marea.asc http://10.0.2.2:8000/clave.asc
+    find /var/lib/apt/lists /var/cache/apt/archives -type f -delete
+    rm -f /etc/apt/sources.list.d/marea.sources # es un enlace al archivo del paquete: la de pruebas va aparte
+    printf 'Enabled: yes\nTypes: deb\nURIs: http://10.0.2.2:8000/%s/\nSuites: /\nSigned-By: /usr/share/keyrings/marea.asc\n' "$1" > /etc/apt/sources.list.d/marea.sources
+}
+
+actualiza() { # REPO: la automática de verdad, con los mismos servicios que lanzan los timers
+    reposo
+    rm -rf /var/lib/apt/periodic/*
+    desde=$(date +%s)
+    systemctl start apt-daily.service
+    systemctl start apt-daily-upgrade.service
+    # Sin esto, un servidor inalcanzable parecería un rechazo correcto.
+    si "la actualización automática llegó a $1" sh -c "journalctl -q -u apt-daily -u apt-daily-upgrade --since @$desde | grep -q '10.0.2.2:8000/$1'"
+}
+
+rechazo() { # REPO MOTIVO
+    fuente "$1"; antes=$(version); actualiza "$1"
+    si "$1: sigue la $antes (hay $(version))" test "$(version)" = "$antes"
+    { LC_ALL=C apt-get update; LC_ALL=C apt-get -y -d install marea-sistema; } 2>&1 | grep -E '^(Err|W:|E:)|sqv|Missing key|Hash' > /tmp/motivo.txt
+    cat /tmp/motivo.txt
+    si "$1: apt lo rechaza por $2" sh -c "grep -q '8000/$1' /tmp/motivo.txt && grep -qE '$2' /tmp/motivo.txt"
+}
+
+actualizar1() {
+    for t in apt-daily apt-daily-upgrade; do si "$t.timer activo" systemctl is-active "$t.timer"; done
+    systemctl stop apt-daily.timer apt-daily-upgrade.timer # que no se crucen con las pruebas
+    echo 'APT::Periodic::Verbose "3";' > /etc/apt/apt.conf.d/99prueba # deja en el diario lo que hace apt
+    si "fuente de Marea de fábrica" grep -q '^Signed-By: /usr/share/keyrings/marea.asc' /etc/apt/sources.list.d/marea.sources
+    si "60-marea.conf es un ajuste del paquete" sh -c "dpkg-query -W -f='\${Conffiles}' marea-sistema | grep -q 60-marea.conf"
+    mkdir -p /var/lib/marea-prueba
+    echo "Documento del usuario" > /home/prueba/documento.txt; chown prueba: /home/prueba/documento.txt
+    echo "# ajuste del usuario" >> /etc/sysctl.d/60-marea.conf
+    sha256sum /home/prueba/documento.txt /etc/sysctl.d/60-marea.conf > /var/lib/marea-prueba/sumas
+
+    rechazo mala 'Missing key|NO_PUBKEY|signature'
+    rechazo sinfirma 'is not signed'
+    rechazo alterada 'Hash Sum mismatch'
+
+    fuente buena; apt-get update -q
+    unattended-upgrade --dry-run --debug 2>&1 | grep -iE 'allowed origins|marea' > /tmp/origenes.txt
+    head -30 /tmp/origenes.txt
+    si "origen de seguridad de Debian permitido" grep -E 'Allowed origins.*Debian-Security' /tmp/origenes.txt
+    si "origen de Marea permitido" grep -E 'Allowed origins.*Marea' /tmp/origenes.txt
+
+    si "marea-actualizaciones no" marea-actualizaciones no
+    si "estado: apagadas" test "$(marea-actualizaciones estado)" = apagadas
+    fuente buena; antes=$(version); actualiza buena
+    si "apagadas no actualiza (hay $(version))" test "$(version)" = "$antes"
+    si "marea-actualizaciones si" marea-actualizaciones si
+    si "estado: encendidas" test "$(marea-actualizaciones estado)" = encendidas
+
+    arranque=$(cat /proc/sys/kernel/random/boot_id)
+    fuente buena; actualiza buena
+    si "se actualiza sola a 9.8 (hay $(version))" test "$(version)" = 9.8
+    datos
+    sleep 60
+    no "no programa un reinicio" test -e /run/systemd/shutdown/scheduled
+    si "no se reinicia sola" test "$(cat /proc/sys/kernel/random/boot_id)" = "$arranque"
+}
+
+actualizar2() {
+    systemctl stop apt-daily.timer apt-daily-upgrade.timer
+    si "9.8 tras reiniciar (hay $(version))" test "$(version)" = 9.8
+    si "nombre Marea 9.8" grep -x 'PRETTY_NAME="Marea 9.8"' /etc/os-release
+    datos
+    fallidos=$(systemctl --failed --no-legend)
+    si "sin servicios fallidos: $fallidos" test -z "$fallidos"
+    si "la IA local responde" hasta 90 curl -sfm 60 http://127.0.0.1:11434/api/version
+
+    fuente rota; actualiza rota
+    echo "Estado de dpkg: $(paquete) $(version)"; dpkg --audit
+    si "la 9.9 rota se queda sin configurar" sh -c "[ '$(version)' = 9.9 ] && [ '$(paquete)' != 'ii ' ]"
+}
+
+actualizar3() {
+    systemctl stop apt-daily.timer apt-daily-upgrade.timer
+    echo "Estado de dpkg al arrancar: $(paquete) $(version)"
+    si "navegador vivo" hasta 90 pgrep -u prueba -f firefox-esr
+    si "panel vivo" pgrep -u prueba -x xfce4-panel
+    foto a-medio-configurar
+    fuente arreglada; actualiza arreglada
+    si "se recupera sola a 9.10 (hay $(paquete) $(version))" sh -c "[ '$(version)' = 9.10 ] && [ '$(paquete)' = 'ii ' ]"
+    audit=$(dpkg --audit)
+    si "dpkg --audit limpio: $audit" test -z "$audit"
+    datos
+    foto recuperada
+}
+
 diagnostico() { # lo que cambia en un equipo real o no se miró antes: navegador desde las IA, reloj, procesador y bloqueo
     grep -m1 'model name' /proc/cpuinfo; grep -m1 ^flags /proc/cpuinfo | grep -oE 'avx[^ ]*' | tr '\n' ' '; echo
     df -h / /tmp; free -m; cat /proc/cmdline
@@ -159,5 +257,29 @@ diagnostico() { # lo que cambia en un equipo real o no se miró antes: navegador
     du -sm "$HOME" /tmp 2>/dev/null; free -m; df -h /
 }
 
+roto() { # errores del sistema y procesos caídos desde el arranque
+    sudo journalctl -b --no-pager -o short-monotonic | grep -iE 'segfault|general protection|trap |oom|out of memory|I/O error|squashfs error|core-dump|dumped core|exited on signal|SIGILL|SIGBUS|crash' | cut -c1-260 | tail -25
+}
+
+carga() { # uso real en vivo: muchas pestañas, vídeo, WebGL y la IA cargada a la vez
+    fuera marea-bienvenida
+    ls /usr/lib/firefox-esr | tr '\n' ' '; echo; df -h / /dev/shm /tmp
+    principal=$(pgrep -o -f firefox-esr)
+    n=0
+    for u in https://es.wikipedia.org/wiki/Espa%C3%B1a https://www.openstreetmap.org/#map=14/40.4168/-3.7038 https://get.webgl.org/ https://www.youtube.com/watch?v=aqz-KE-bpKQ https://elpais.com https://github.com/torvalds/linux https://www.google.com/maps https://web.whatsapp.com https://www.twitch.tv https://upload.wikimedia.org/wikipedia/commons/transcoded/c/c0/Big_Buck_Bunny_4K.webm/Big_Buck_Bunny_4K.webm.720p.vp9.webm; do
+        firefox-esr --new-tab "$u" >/dev/null 2>&1; sleep 12; n=$((n + 1)); foto "pestana-$n"
+    done
+    si "Firefox sigue vivo con 10 pestañas" test "$(pgrep -o -f firefox-esr)" = "$principal"
+    echo "Memoria:"; free -m; df -h / /dev/shm; roto
+    abre marea-chat; sleep 4; escribe "Cuentame un cuento largo."; teclas ret; sleep 90; foto con-ia
+    for n in 1 2 3 4 5 6; do teclas ctrl tab; sleep 10; done; foto con-ia-y-pestanas
+    si "Firefox sigue vivo con la IA cargada" test "$(pgrep -o -f firefox-esr)" = "$principal"
+    echo "Procesos de Firefox: $(pgrep -c -f firefox-esr)"; free -m; df -h / /dev/shm
+    setsid -f xfce4-terminal --title=Codex -x marea-asistente codex >/dev/null 2>&1; sleep 15; foto codex-con-carga
+    si "codex abre con carga" pgrep -x codex
+    echo "Caídas:"; roto
+}
+
 "$1"
 echo "@@FIN"
+case $1 in actualizar[12]) sleep 5; systemctl reboot ;; esac
