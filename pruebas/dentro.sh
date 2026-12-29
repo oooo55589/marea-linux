@@ -342,7 +342,8 @@ firefox() { # lo que la persona contó: Ctrl+C, páginas de acceso y Firefox abi
         teclas $t; sleep 6; foto "tecla"; teclas esc; sleep 2; vivo "$t"
     done
     echo "Dónde quedan los informes de Firefox si se fuerza una caída:"
-    kill -SEGV "$(zorro)"; sleep 12; foto forzada
+    kill -SEGV "$(zorro)"; sleep 30; foto forzada
+    si "el informe de caída no se envía solo" grep -q '"submit_report": *false' ~/.config/mozilla/firefox/"Crash Reports"/crashreporter_settings.json
     find ~ -name '*.extra' -o -name '*.dmp' -o -name 'crashreporter*'
     extra=$(find ~ -name '*.extra' | head -1)
     [ -z "$extra" ] || python3 -c 'import json,sys; print(sorted(json.load(open(sys.argv[1]))))' "$extra"

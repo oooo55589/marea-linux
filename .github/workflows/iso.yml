@@ -79,8 +79,10 @@ jobs:
       - name: Partir y publicar
         run: |
           VERSION=$(cat VERSION)
-          clave="con actualizaciones automáticas"
-          [ -s paquete/usr/share/keyrings/marea.asc ] || clave="SOLO PRUEBAS: sin la clave de actualizaciones"
+          pruebas="Todas las pruebas en máquina virtual pasan."
+          [ "${{ needs.probar.result }}" = success ] || pruebas="Alguna prueba en máquina virtual falla: mira pruebas.zip."
+          clave="Con actualizaciones automáticas"
+          [ -s paquete/usr/share/keyrings/marea.asc ] || clave="SOLO PRUEBAS, no la uses: sin la clave de actualizaciones"
           cd todo
           touch vacio.txt
           zip -qr iso/pruebas.zip vacio.txt $(ls -d resultados-* 2>/dev/null)
@@ -91,5 +93,55 @@ jobs:
           etiqueta="v$VERSION-${{ github.run_number }}"
           # Sin --target: GitHub no deja etiquetar desde aquí un commit antiguo si después cambiaron estos flujos.
           gh release create "$etiqueta" --prerelease --title "Marea $VERSION (construcción ${{ github.run_number }})" \
-            --notes "Pruebas en máquina virtual: ${{ needs.probar.result }}. $clave. Código: $GITHUB_SHA. Instrucciones en LEEME.md." \
+            --notes "$pruebas $clave. Código: $GITHUB_SHA. Instrucciones en LEEME.md." \
             marea-$VERSION.iso.*.parte marea-$VERSION.iso.sha256 partes.sha256 paquetes.txt paquetes.zip pruebas.zip 2> error.txt || { echo "::error::$(tail -c 600 error.txt)"; exit 1; }
+
+  actualizacion:
+    # Lo que reciben los Marea ya instalados. Solo con todas las pruebas bien y una vez por cada VERSION.
+    needs: probar
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ver si toca publicar
+        id: ver
+        run: |
+          etiqueta="paquetes-$(cat VERSION)"
+          if [ ! -s paquete/usr/share/keyrings/marea.asc ]; then
+              echo "::notice::Todavía no hay clave: no se publica ninguna actualización."
+          elif [ "$(gh release view "$etiqueta" --json isDraft -q .isDraft 2>/dev/null)" = false ]; then
+              echo "::notice::$etiqueta ya está publicada: sube VERSION para publicar otra."
+          else
+              echo "etiqueta=$etiqueta" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/download-artifact@v4
+        if: steps.ver.outputs.etiqueta
+        with:
+          name: iso
+          path: iso
+      - name: Firmar y publicar
+        if: steps.ver.outputs.etiqueta
+        env:
+          CLAVE: ${{ secrets.MAREA_CLAVE }}
+          ETIQUETA: ${{ steps.ver.outputs.etiqueta }}
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends apt-utils gnupg gpgv
+          export GNUPGHOME=$(mktemp -d)
+          trap 'gpgconf --kill all; rm -rf "$GNUPGHOME"' EXIT
+          publica=paquete/usr/share/keyrings/marea.asc
+          huella=$(gpg --show-keys --with-colons "$publica" | awk -F: '$1 == "fpr" {print $10; exit}')
+          gpg --batch --quiet --import <<< "$CLAVE"
+          bash repositorio.sh iso/paquetes "$huella"
+          # Los equipos comprueban la firma con esta misma clave pública: si aquí no vale, no se publica.
+          gpg --dearmor < "$publica" > "$GNUPGHOME/publica.gpg"
+          gpgv --keyring "$GNUPGHOME/publica.gpg" --output /dev/null iso/paquetes/InRelease
+          # En borrador hasta tener todos los archivos: los equipos nunca ven una versión a medias.
+          gh release delete "$ETIQUETA" --yes 2>/dev/null || true
+          gh release create "$ETIQUETA" --draft --title "Actualización de Marea $(cat VERSION)" \
+            --notes "La instalan solos los equipos con Marea. Código: $GITHUB_SHA." iso/paquetes/*
+          gh release edit "$ETIQUETA" --draft=false --latest

@@ -5,7 +5,7 @@ archivo=$(realpath -- "${1:?Uso: marea-abrir-deb ARCHIVO.deb}")
 nombre=$(dpkg-deb -f "$archivo" Package) && version=$(dpkg-deb -f "$archivo" Version) || { echo "Este archivo no es un paquete .deb válido o se descargó a medias."; cerrar 1; }
 limpio() { tr -d '\000-\010\013-\037\177' | cut -c1-200; }
 echo "Programa:  $(limpio <<<"$nombre $version")"
-echo "Lo firma:  $(dpkg-deb -f "$archivo" Maintainer | limpio) (lo dice el propio archivo; nadie lo ha comprobado)"
+echo "Autor:     $(dpkg-deb -f "$archivo" Maintainer | limpio) (lo dice el propio archivo; nadie lo ha comprobado)"
 echo "Contiene:  $(dpkg-deb -f "$archivo" Description | head -1 | limpio)"
 printf '\n\033[1;31mCuidado: un .deb de fuera tiene control total del equipo mientras se instala.\033[0m\n'
 echo "Sigue solo si lo has bajado de la web oficial del programa. Si está en la Tienda, es mejor instalarlo allí."
@@ -13,6 +13,7 @@ echo "Sigue solo si lo has bajado de la web oficial del programa. Si está en la
 echo
 read -rp "¿Instalarlo? Escribe «si» para seguir: " r
 [[ ${r,,} =~ ^s[ií]$ ]] || exit 0
+echo "Ahora te pide la contraseña. Mientras la escribes puede no verse nada: es normal."
 # Las listas de Debian hacen falta para traer lo que el programa necesite.
 pkexec sh -c 'apt-get update -q; exec apt-get install -y -- "$1"' sh "$archivo"
 codigo=$?

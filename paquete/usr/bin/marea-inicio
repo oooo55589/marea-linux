@@ -7,6 +7,12 @@ if [ -s "$ajustes/version" ] && [ "$(cat "$ajustes/version")" != "$actual" ]; th
 fi
 mkdir -p "$ajustes" && echo "$actual" > "$ajustes/version"
 
+# Si Firefox se cae, su ventana trae marcado enviar a Mozilla el informe y la página abierta. Aquí empieza desmarcado.
+caidas="$HOME/.config/mozilla/firefox/Crash Reports"
+[ -e "$caidas/crashreporter_settings.json" ] || {
+    mkdir -p "$caidas" && echo '{"submit_report": false, "include_url": false, "test_hardware": false}' > "$caidas/crashreporter_settings.json"
+}
+
 [ -e "$ajustes/sin-inicio" ] && exit 0
 marea-bienvenida &
 # Sin conexión no se abre una página de error: se espera a que el usuario elija su wifi.

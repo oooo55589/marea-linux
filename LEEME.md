@@ -24,7 +24,7 @@ Marea recién instalada ocupa unos 6 GB. Si no hay memoria libre para la IA, el 
 
 ## 1. Descargar y unir
 
-Si ya tienes `marea-1.0.iso` en `Claude Apps\Sistema operativo`, está unida y comprobada: salta al paso 2.
+Si ya tienes `marea-1.1.iso` en `Claude Apps\Sistema operativo`, está unida y comprobada: salta al paso 2.
 
 1. En la [página de descargas](https://github.com/oooo55589/marea-linux/releases), abre la versión más reciente y baja a una misma carpeta todos los archivos `.parte` y el que termina en `.iso.sha256`.
 2. Baja también [unir-iso.cmd](https://github.com/oooo55589/marea-linux/raw/main/unir-iso.cmd) a esa carpeta y haz doble clic. Une las partes y comprueba el resultado.
@@ -50,11 +50,13 @@ También sirve **Rufus** (<https://rufus.ie>): elige tu USB y la ISO, pulsa **Em
 
 **Si la pantalla se queda negra**, apaga manteniendo pulsado el botón, vuelve a empezar y elige **Gráficos seguros (si la pantalla se queda negra)**. Irá más lento, pero sirve para probar e instalar.
 
+Con 12 GB de memoria o más, Marea se copia entera a la memoria durante el primer minuto. Si el USB falla después, los programas siguen abiertos. No quites el USB a propósito: la IA local lo sigue usando.
+
 Puedes dejar Secure Boot activado: Marea usa el arranque firmado de Debian.
 
 ## 4. Probar antes de instalar
 
-Marea entra sola, sin contraseña. Comprueba esto con calma:
+Marea entra sola, sin contraseña. Si algún programa la pide mientras usas el USB, es `live`. Comprueba esto con calma:
 
 - **Wifi**: elige tu red en «Primeros pasos». El navegador se abre en Google en cuanto hay internet.
 - **Sonido**: pon un vídeo.
@@ -84,9 +86,33 @@ Si algo falla, **no instales todavía**. Al apagar se olvida todo y el ordenador
 | Claude Code | Se descarga de la web de Anthropic la primera vez. Pide tu cuenta. |
 | Codex | Ya incluido. Pide tu cuenta de ChatGPT. |
 | Gemini (Antigravity) | Se descarga de la web de Google la primera vez. Pide tu cuenta. |
+| Tienda de aplicaciones | Programas de Debian y de Flathub. |
+| Informe de problemas | Resume qué falla en una pantalla, sin datos personales, para hacerle una foto. |
 | Instalar Marea | Pasa Marea al disco. Pide confirmación antes de borrar. |
 
 Si no quieres que Google y «Primeros pasos» se abran al entrar, quita la marca de abajo en «Primeros pasos».
+
+## Instalar otros programas
+
+- **Tienda de aplicaciones**: busca el programa y pulsa instalar. Es lo más seguro.
+- **Archivos `.deb`**: ábrelos con doble clic. Marea enseña qué es, avisa y pide tu contraseña. Un `.deb` de fuera tiene control total del equipo mientras se instala: usa solo los de la web oficial del programa.
+- **Archivos `.exe`**: no funcionan. Son de Windows. Busca el programa en la tienda o una versión para Linux.
+
+Desde el USB también puedes instalar, pero ocupa memoria y se pierde al apagar.
+
+## Copiar y pegar en las ventanas de terminal
+
+En las ventanas de Claude Code, Codex y Gemini, el texto se copia con solo seleccionarlo y se pega con `Ctrl+Mayús+V`. Ahí `Ctrl+C` corta el programa.
+
+## Actualizaciones
+
+En Marea ya instalada, la seguridad de Debian se pone al día sola, una vez al día y con el cargador puesto. Nunca reinicia sin permiso. Las mejoras propias de Marea irán por el mismo camino cuando esté creada la clave que las firma. Se podrán apagar en «Primeros pasos».
+
+Claude Code y Gemini los actualizan sus propios programas. Codex y el motor de la IA local llegan con las mejoras de Marea. El modelo `qwen3:4b` no cambia solo.
+
+## Si algo falla
+
+Abre **Informe de problemas** en el menú, espera un par de minutos y haz una foto. No enseña tu nombre, tu wifi ni las páginas que has visitado.
 
 ## Si el ordenador tiene gráfica NVIDIA
 
@@ -94,7 +120,7 @@ Marea usa los controladores libres. En los portátiles con gráfica Intel y NVID
 
 ## Qué se ha probado
 
-En máquina virtual: arranque en UEFI con Secure Boot y en BIOS antigua, escritorio, navegador, IA sin internet e instalación completa borrando el disco (en UEFI).
+En máquina virtual: arranque en UEFI con Secure Boot y en BIOS antigua, escritorio, navegador, IA sin internet, instalación completa borrando el disco (en UEFI), tienda, un `.deb`, actualizaciones firmadas y seguir funcionando tras desconectar el USB.
 
 En un ordenador real: arranca en un HP Pavilion. La instalación en un ordenador real está sin confirmar.
 
