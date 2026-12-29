@@ -12,9 +12,19 @@ abre() { setsid -f "$@" >/tmp/salida.txt 2>&1; }
 si() { nombre=$1; shift; if "$@" >/tmp/si.txt 2>&1; then echo "BIEN  $nombre"; else echo "FALLO $nombre: $(head -c 400 /tmp/si.txt)"; fi; }
 no() { nombre=$1; shift; if "$@" >/tmp/si.txt 2>&1; then echo "FALLO $nombre: $(head -c 400 /tmp/si.txt)"; else echo "BIEN  $nombre"; fi; }
 hasta() { limite=$1; shift; while [ "$limite" -gt 0 ]; do "$@" >/dev/null 2>&1 && return 0; sleep 2; limite=$((limite - 2)); done; return 1; }
-escucha_# El proceso principal de Firefox: el del sistema se llama por su ruta, no por su nombre corto.
+# El proceso principal de Firefox: el del sistema se llama por su ruta, no por su nombre corto.
 zorro() { pgrep -o -f '^[^ ]*firefox-esr'; }
-fuera() { ss -Hltn | awk '{print $4}' | grep -vE '^(127\.|\[::1\])'; }
+icono() { # ARCHIVO [ver]: lo abre como el menú, o solo comprueba que se entiende
+    python3 - "$@" <<'PY'
+import sys
+from gi.repository import Gio
+app = Gio.DesktopAppInfo.new_from_filename(sys.argv[1])
+assert app and app.get_commandline(), "el menú no entiende este icono"
+if len(sys.argv) < 3:
+    app.launch([], None)
+PY
+}
+escucha_fuera() { ss -Hltn | awk '{print $4}' | grep -vE '^(127\.|\[::1\])'; }
 fuera() { pkill -f "$1"; sleep 1; }
 
 preguntar_api() { # NOMBRE MENSAJES_EXTRA
@@ -60,9 +70,14 @@ uefi() {
 
     teclas meta_l; foto menu; teclas esc
     abre marea-chat; sleep 4; foto chat; fuera marea-chat
-    for a in claude:Claude agy:Gemini; do
+    si "nombre Marea" grep -qx 'NAME="Marea"' /etc/os-release
+    ls -l /etc/os-release /usr/lib/os-release*; dpkg-divert --list '*os-release*'
+    for i in /usr/share/applications/marea-*.desktop; do si "el icono ${i##*/} se puede abrir" icono "$i" ver; done
+    icono /usr/share/applications/marea-codex.desktop; sleep 8; foto codex-icono; si "codex abre desde su icono" pgrep -x codex
+    fuera xfce4-terminal; pkill -x codex
+    for a in claude:claude agy:gemini; do
         orden=${a%:*}
-        abre xfce4-terminal --title="${a#*:}" -x marea-asistente "$orden"; sleep 4
+        icono "/usr/share/applications/marea-${a#*:}.desktop"; sleep 6
         foto "$orden-pregunta"; teclas ret
         si "$orden se instala desde su web" hasta 200 test -e "$HOME/.local/bin/$orden"
         sleep 25; foto "$orden-abierto"; fuera marea-asistente; fuera xfce4-terminal
@@ -191,10 +206,10 @@ actualizar1() {
     rechazo alterada 'Hash Sum mismatch'
 
     fuente buena; apt-get update -q
-    unattended-upgrade --dry-run --debug 2>&1 | grep -iE 'allowed origins|marea' > /tmp/origenes.txt
+    unattended-upgrade --dry-run --debug 2>&1 | grep -iE 'allowed origins|fuentes permitidas|marea' > /tmp/origenes.txt
     head -30 /tmp/origenes.txt
-    si "origen de seguridad de Debian permitido" grep -E 'Allowed origins.*Debian-Security' /tmp/origenes.txt
-    si "origen de Marea permitido" grep -E 'Allowed origins.*Marea' /tmp/origenes.txt
+    si "origen de seguridad de Debian permitido" grep -iE '(origins|permitidas).*Debian-Security' /tmp/origenes.txt
+    si "origen de Marea permitido" grep -iE '(origins|permitidas).*origin=Marea' /tmp/origenes.txt
 
     si "marea-actualizaciones no" marea-actualizaciones no
     si "estado: apagadas" test "$(marea-actualizaciones estado)" = apagadas
@@ -278,7 +293,7 @@ apps() { # como root: programas de fuera en Marea ya instalada, con los permisos
     si "se instala una app de Flathub" flatpak install -y --noninteractive flathub org.gnome.clocks
     usuario setsid -f flatpak run org.gnome.clocks >/tmp/reloj.txt 2>&1; sleep 25; foto app-flathub; tail -3 /tmp/reloj.txt
     si "la app de Flathub se abre" pgrep -f gnome-clocks
-    flatpak kill org.gnome.clocks
+    usuario flatpak kill org.gnome.clocks; sleep 3
 
     apt-get update -q >/dev/null
     usuario mkdir -p /home/prueba/Descargas

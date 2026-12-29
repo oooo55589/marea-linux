@@ -1,4 +1,5 @@
 name: ISO
+# Un cambio que solo toca pruebas/ no construye otra ISO: se prueba con repetir.yml.
 on:
   push:
     branches: [main]
