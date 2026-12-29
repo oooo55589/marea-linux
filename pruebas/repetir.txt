@@ -1,1 +1,1 @@
-{"etiqueta": "v1.1-10", "partes": ["sinusb", "firefox"]}
+{"etiqueta": "v1.1-10", "partes": ["firefox", "sinusb"], "vez": 3}

@@ -12,8 +12,13 @@ abre() { setsid -f "$@" >/tmp/salida.txt 2>&1; }
 si() { nombre=$1; shift; if "$@" >/tmp/si.txt 2>&1; then echo "BIEN  $nombre"; else echo "FALLO $nombre: $(head -c 400 /tmp/si.txt)"; fi; }
 no() { nombre=$1; shift; if "$@" >/tmp/si.txt 2>&1; then echo "FALLO $nombre: $(head -c 400 /tmp/si.txt)"; else echo "BIEN  $nombre"; fi; }
 hasta() { limite=$1; shift; while [ "$limite" -gt 0 ]; do "$@" >/dev/null 2>&1 && return 0; sleep 2; limite=$((limite - 2)); done; return 1; }
-# El proceso principal de Firefox: el del sistema se llama por su ruta, no por su nombre corto.
-zorro() { pgrep -f '^([^ ]*/)?firefox-esr( |$)' | grep -m1 .; } # el PID más bajo: sus ayudantes nacen después y «pgrep -o» empata
+# El proceso principal de Firefox. Por su ejecutable: el nombre cambia según quién lo abra. Los auxiliares tienen PID mayor.
+zorro() {
+    for p in $(pgrep -u "$(id -u)" .); do
+        [ "$(readlink "/proc/$p/exe")" = /usr/lib/firefox-esr/firefox-esr ] && { echo "$p"; return 0; }
+    done
+    return 1
+}
 icono() { # ARCHIVO [ver]: lo abre como el menú, o solo comprueba que se entiende
     python3 - "$@" <<'PY'
 import sys
@@ -342,7 +347,9 @@ firefox() { # lo que la persona contó: Ctrl+C, páginas de acceso y Firefox abi
         teclas $t; sleep 6; foto "tecla"; teclas esc; sleep 2; vivo "$t"
     done
     echo "Dónde quedan los informes de Firefox si se fuerza una caída:"
+    echo "Se fuerza en: $(tr '\0' ' ' < "/proc/$(zorro)/cmdline")"
     kill -SEGV "$(zorro)"; sleep 30; foto forzada
+    si "sale la ventana de caídas" pgrep -f /crashreporter
     si "el informe de caída no se envía solo" grep -q '"submit_report": *false' ~/.config/mozilla/firefox/"Crash Reports"/crashreporter_settings.json
     find ~ -name '*.extra' -o -name '*.dmp' -o -name 'crashreporter*'
     extra=$(find ~ -name '*.extra' | head -1)
