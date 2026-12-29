@@ -1,0 +1,3 @@
+#!/bin/sh
+# Separa lo que se abre de la terminal: si no, Ctrl+C o cerrar la ventana de una IA también cerraba el navegador.
+exec setsid -f /usr/bin/xdg-open "$@"

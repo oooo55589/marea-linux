@@ -92,7 +92,7 @@ mkdir -p "$salida/paquetes" config/packages.chroot
 empaquetar() { # CARPETA VERSIÓN DESCRIPCIÓN DEPENDENCIAS
     local d=$1
     chmod -R u=rwX,go=rX "$d"
-    [ "$d" != marea-sistema ] || chmod 755 "$d"/usr/bin/*
+    [ "$d" != marea-sistema ] || chmod 755 "$d"/usr/bin/* "$d"/usr/local/bin/*
     mkdir -p "$d/DEBIAN"
     [ ! -d "$repo/debian/$d" ] || install -m 755 "$repo/debian/$d"/* "$d/DEBIAN/"
     (cd "$d" && find etc -type f -printf '/%p\n') > "$d/DEBIAN/conffiles" 2>/dev/null || rm -f "$d/DEBIAN/conffiles"
