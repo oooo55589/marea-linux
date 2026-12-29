@@ -1,13 +1,12 @@
 #!/bin/sh
 # Pruebas que corren dentro de la máquina virtual, con el usuario de la sesión en vivo.
-# Habla con probar.py por el puerto serie. Uso: sh dentro.sh uefi|bios|instalar
-sudo chmod 666 /dev/ttyS0
+# Habla con probar.py por el puerto serie. Uso: sh dentro.sh uefi|bios|poca|instalar|instalado
 exec >/dev/ttyS0 2>&1
+echo; echo "@@HOLA"
 
 foto() { echo "@@FOTO $1"; sleep 2; }
 teclas() { echo "@@TECLAS $*"; sleep 1; }
 escribe() { echo "@@ESCRIBE $1"; sleep $((${#1} / 5 + 2)); }
-clic() { echo "@@CLIC $1 $2"; sleep "${3:-2}"; }
 abre() { setsid -f "$@" >/tmp/salida.txt 2>&1; }
 si() { nombre=$1; shift; if "$@" >/tmp/si.txt 2>&1; then echo "BIEN  $nombre"; else echo "FALLO $nombre: $(head -c 400 /tmp/si.txt)"; fi; }
 no() { nombre=$1; shift; if "$@" >/tmp/si.txt 2>&1; then echo "FALLO $nombre: $(head -c 400 /tmp/si.txt)"; else echo "BIEN  $nombre"; fi; }
@@ -92,11 +91,47 @@ bios() {
     no "la IA se apaga sola a los 5 minutos" pgrep -x ollama
 }
 
+poca() { # 3 GB de memoria: el escritorio va y la IA avisa en vez de colgar el equipo
+    si "navegador abierto con 3 GB" pgrep -f firefox-esr
+    fuera marea-bienvenida
+    abre marea-chat; sleep 4
+    escribe "Hola"; teclas ret; sleep 15; foto ia-sin-memoria
+    si "el chat sigue vivo" pgrep -f marea-chat
+    curl -s http://127.0.0.1:11434/api/ps | tee /tmp/ps.json; echo
+    si "la IA no se carga sin memoria" grep -q '"models":\[\]' /tmp/ps.json
+    fuera marea-chat
+    echo "Memoria con el navegador abierto (MB):"; free -m; zramctl
+}
+
 instalar() {
     fuera marea-bienvenida
     abre marea-instalar; sleep 15; foto instalador-1
+    si "el instalador se abre" pgrep -x calamares
     cat /tmp/salida.txt | tail -20
-    si "el instalador no toca el disco al abrirse" sh -c "! lsblk -no PARTTYPE /dev/vdb | grep -q ."
+    si "el instalador no toca el disco al abrirse" sh -c "! lsblk -no PARTTYPE /dev/vda | grep -q ."
+}
+
+instalado() { # arranque desde el disco, sin la ISO
+    si "arranca desde el disco" sh -c "findmnt -no SOURCE / | grep /dev/vda"
+    si "navegador abierto solo" hasta 60 pgrep -f firefox-esr
+    si "bienvenida abierta sola" pgrep -f marea-bienvenida
+    sleep 10; foto navegador
+    si "zram activo" grep zram0 /proc/swaps
+    si "cortafuegos activo" grep -x ENABLED=yes /etc/ufw/ufw.conf
+    si "servicio del cortafuegos" systemctl is-active ufw
+    no "sin restos del instalador" sh -c "dpkg -l calamares live-boot user-setup | grep ^ii"
+    no "sudo pide contraseña" sudo -kn true
+    si "idioma español" sh -c "echo $LANG | grep es_ES"
+    si "Secure Boot aceptado" sh -c "od -An -tu1 /sys/firmware/efi/efivars/SecureBoot-* | grep -q '1$'"
+    echo "Servicios fallidos: $(systemctl --failed --no-legend)"
+    systemd-analyze; df -h /; free -m
+    fuera firefox-esr; fuera marea-bienvenida
+    foto escritorio
+    echo "@@SINRED"; sleep 5
+    no "sin internet" curl -sm 5 https://www.google.com
+    preguntar_api instalado ',{"role":"assistant","content":"","thinking":"Respondo directamente y de forma breve."}'
+    abre marea-chat; sleep 4
+    escribe "Que es una marea? Dilo en una frase."; teclas ret; sleep 60; foto ia
 }
 
 "$1"

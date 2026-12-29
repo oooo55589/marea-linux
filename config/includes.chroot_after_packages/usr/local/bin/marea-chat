@@ -11,6 +11,7 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, GLib, Gtk, Pango  # noqa: E402
 
 URL = "http://127.0.0.1:11434/api/chat"
+MEMORIA_MB = 3500  # el modelo ocupa 2,4 GB y la conversación, cerca de 1 GB
 MODELO = "qwen3:4b"
 SISTEMA = ("Eres la IA local de Marea, un sistema operativo en español. Responde en español claro y breve, "
            "sin tablas ni Markdown. Si no sabes algo, dilo: no tienes internet.")
@@ -20,6 +21,20 @@ CSS = b"""
 #charla, #charla text { background: #F3F8F8; }
 .aviso { color: #4C6A77; font-size: 12px; }
 """
+
+
+
+def falta_memoria():
+    """Explica por qué no cabe la IA, o None. Cargarla sin sitio dejaría el equipo colgado."""
+    with open("/proc/meminfo", encoding="ascii") as f:
+        mb = {n: int(v.split()[0]) // 1024 for n, v in (fila.split(":") for fila in f)}
+    if mb["MemAvailable"] >= MEMORIA_MB:
+        return None
+    with urllib.request.urlopen(URL.replace("chat", "ps"), timeout=60) as r:
+        if json.load(r)["models"]:
+            return None  # ya está cargada: su memoria cuenta como ocupada
+    libres, total = (f"{mb[n] / 1024:.1f}".replace(".", ",") for n in ("MemAvailable", "MemTotal"))
+    return f"necesita unos 3,5 GB de memoria libre y quedan {libres} de {total} GB"
 
 
 class Chat(Gtk.Window):
@@ -104,6 +119,7 @@ class Chat(Gtk.Window):
     def enviar(self, *_):
         if self.boton.get_label() == "Parar":
             self.parar()
+            self.mensajes.pop()
             self.poner("\n(Parado)\n", "pensar")
             return
         pregunta = self.entrada.get_text().strip()
@@ -128,6 +144,8 @@ class Chat(Gtk.Window):
         peticion = urllib.request.Request(URL, json.dumps(datos).encode(), {"Content-Type": "application/json"})
         completo, fase = "", None
         try:
+            if falta := falta_memoria():
+                raise RuntimeError(falta)
             with urllib.request.urlopen(peticion, timeout=600) as r:
                 for linea in r:
                     if turno != self.turno:
@@ -163,7 +181,7 @@ class Chat(Gtk.Window):
         if turno != self.turno:
             return
         if error:
-            self.poner(f"La IA no ha podido contestar ({error}). Cierra programas para liberar memoria y prueba otra vez.", "error")
+            self.poner(f"La IA no ha podido contestar ({error}). Cierra programas y prueba otra vez.", "error")
         if completo:
             self.mensajes.append({"role": "assistant", "content": completo})
         else:

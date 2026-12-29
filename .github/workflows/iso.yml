@@ -2,7 +2,7 @@ name: ISO
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md', 'capturas/**']
+    paths-ignore: ['**.md', 'capturas/**', 'pruebas/**', '.github/workflows/repetir.yml']
 permissions:
   contents: read
 concurrency:
@@ -34,14 +34,18 @@ jobs:
   probar:
     needs: construir
     runs-on: ubuntu-latest
-    timeout-minutes: 100
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [uefi, bios, poca, instalar]
     steps:
       - uses: actions/checkout@v4
       - name: Preparar
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
           sudo apt-get update -q
-          sudo apt-get install -qy --no-install-recommends qemu-system-x86 qemu-utils ovmf mtools dosfstools
+          sudo apt-get install -qy --no-install-recommends qemu-system-x86 qemu-utils ovmf mtools dosfstools imagemagick tesseract-ocr tesseract-ocr-spa
           sudo chmod 666 /dev/kvm
       - uses: actions/download-artifact@v4
         with:
@@ -50,11 +54,11 @@ jobs:
       - name: Probar en máquina virtual
         run: |
           (cd iso && sha256sum -c marea-$VERSION.iso.sha256)
-          python3 pruebas/probar.py "iso/marea-$VERSION.iso" resultados
+          python3 pruebas/probar.py "iso/marea-$VERSION.iso" resultados ${{ matrix.parte }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: resultados
+          name: resultados-${{ matrix.parte }}
           path: resultados
 
   publicar:
@@ -71,7 +75,8 @@ jobs:
       - uses: actions/download-artifact@v4
       - name: Partir y publicar
         run: |
-          (cd resultados && zip -qr ../iso/pruebas.zip .)
+          touch vacio.txt
+          zip -qr iso/pruebas.zip vacio.txt $(ls -d resultados-* 2>/dev/null)
           cd iso
           split -b 1900M -d -a 1 --additional-suffix=.parte "marea-$VERSION.iso" "marea-$VERSION.iso."
           sha256sum marea-$VERSION.iso.*.parte > partes.sha256

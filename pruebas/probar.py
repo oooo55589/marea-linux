@@ -1,12 +1,13 @@
 """Arranca la ISO en QEMU como si fuera un USB y sigue las órdenes de dentro.sh.
 
-Uso: python3 probar.py MAREA.iso CARPETA_RESULTADOS [uefi] [bios] [instalar]
+Uso: python3 probar.py MAREA.iso CARPETA_RESULTADOS [uefi] [bios] [poca] [instalar]
 
 La ISO no se modifica. El guion de pruebas va en un segundo disco virtual y se lanza tecleando
 en una terminal, como haría una persona. Dentro escribe por el puerto serie:
-  @@FOTO nombre | @@TECLAS a b | @@ESCRIBE texto | @@CLIC x y | @@FIN
+  @@HOLA | @@FOTO nombre | @@TECLAS a b | @@ESCRIBE texto | @@SINRED | @@FIN
 y todo lo demás se guarda en informe.txt.
 """
+import csv
 import json
 import shutil
 import socket
@@ -18,10 +19,11 @@ from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
 ISO, SALIDA = Path(sys.argv[1]).resolve(), Path(sys.argv[2])
-PARTES = sys.argv[3:] or ["uefi", "bios", "instalar"]
+PARTES = sys.argv[3:] or ["uefi", "bios", "poca", "instalar"]
 SALIDA.mkdir(parents=True, exist_ok=True)
 INFORME = open(SALIDA / "informe.txt", "a", encoding="utf-8", buffering=1)
 ANCHO, ALTO = 1600, 900
+CLAVE = "prueba1234"  # solo existe dentro de la máquina virtual desechable
 # Teclas de la distribución española que no coinciden con su nombre en QEMU.
 ES = {" ": ["spc"], "-": ["slash"], "/": ["shift", "7"], ".": ["dot"], ",": ["comma"], ";": ["shift", "comma"], "?": ["shift", "minus"]}
 fallos = []
@@ -35,18 +37,19 @@ def anotar(texto):
 
 
 class Maquina:
-    def __init__(self, nombre, uefi, red, disco=None, iso=True):
+    def __init__(self, nombre, uefi, red, disco=None, iso=True, memoria=8192, vars_=None):
         self.nombre, self.fotos = nombre, 0
         self.dir = Path(tempfile.mkdtemp(prefix=f"vm-{nombre}-"))
         guion = self.dir / "guion.img"
         subprocess.run(["mkfs.vfat", "-n", "PRUEBAS", "-C", str(guion), "4096"], check=True, stdout=subprocess.DEVNULL)
         subprocess.run(["mcopy", "-i", str(guion), str(AQUI / "dentro.sh"), "::dentro.sh"], check=True)
-        orden = ["qemu-system-x86_64", "-enable-kvm", "-cpu", "host", "-smp", "4", "-m", "8192", "-display", "none",
+        discos = ["-drive", f"if=virtio,format=qcow2,file={disco}"] if disco else []
+        orden = ["qemu-system-x86_64", "-enable-kvm", "-cpu", "host", "-smp", "4", "-m", str(memoria), "-display", "none",
                  "-device", f"virtio-vga,xres={ANCHO},yres={ALTO}", "-device", "qemu-xhci", "-device", "usb-tablet",
                  "-qmp", f"unix:{self.dir}/qmp,server=on,wait=off", "-serial", f"unix:{self.dir}/serie,server=on,wait=off",
-                 "-drive", f"if=virtio,format=raw,file={guion}"]
+                 *discos, "-drive", f"if=virtio,format=raw,file={guion}"]
         if uefi:
-            shutil.copy("/usr/share/OVMF/OVMF_VARS_4M.ms.fd", self.dir / "vars.fd")
+            shutil.copy(vars_ or "/usr/share/OVMF/OVMF_VARS_4M.ms.fd", self.dir / "vars.fd")
             orden += ["-machine", "q35,smm=on", "-global", "driver=cfi.pflash01,property=secure,value=on",
                       "-drive", "if=pflash,format=raw,unit=0,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.ms.fd",
                       "-drive", f"if=pflash,format=raw,unit=1,file={self.dir}/vars.fd"]
@@ -54,9 +57,7 @@ class Maquina:
             orden += ["-machine", "q35"]
         if iso:
             orden += ["-drive", f"if=none,id=usb,format=raw,readonly=on,file={ISO}", "-device", "usb-storage,drive=usb,bootindex=1"]
-        if disco:
-            orden += ["-drive", f"if=virtio,format=qcow2,file={disco}"]
-        orden += ["-nic", "user,model=virtio-net-pci" if red else "none"]
+        orden += ["-nic", "user,id=red,model=virtio-net-pci" if red else "none"]
         self.proceso = subprocess.Popen(orden)
         self.serie = self.enchufe("serie")
         self.qmp = self.enchufe("qmp").makefile("rw")
@@ -83,7 +84,45 @@ class Maquina:
 
     def foto(self, nombre):
         self.fotos += 1
-        self.pedir("screendump", filename=str((SALIDA / f"{self.nombre}-{self.fotos:02d}-{nombre}.png").resolve()), format="png")
+        self.capturar(SALIDA / f"{self.nombre}-{self.fotos:02d}-{nombre}.png")
+
+    def capturar(self, ruta):
+        self.pedir("screendump", filename=str(ruta.resolve()), format="png")
+
+    def leer(self):
+        """Lo que se ve en pantalla: [(renglón, texto, x, y)] con el centro de cada palabra."""
+        png, grande = self.dir / "p.png", self.dir / "g.png"
+        self.capturar(png)
+        subprocess.run(["convert", str(png), "-colorspace", "Gray", "-resize", "200%", str(grande)], check=True)
+        tsv = subprocess.run(["tesseract", str(grande), "-", "-l", "spa", "--psm", "11", "tsv"],
+                             check=True, capture_output=True, text=True).stdout
+        return [((f["block_num"], f["par_num"], f["line_num"]), f["text"].lower(),
+                 (int(f["left"]) + int(f["width"]) // 2) // 2, (int(f["top"]) + int(f["height"]) // 2) // 2)
+                for f in csv.DictReader(tsv.splitlines(), delimiter="\t", quoting=csv.QUOTE_NONE) if (f["text"] or "").strip()]
+
+    def buscar(self, frase, limite=60):
+        """Espera a que la frase aparezca; devuelve el centro de la aparición más baja, o None."""
+        buscadas, fin = frase.lower().split(), time.time() + limite
+        while True:
+            palabras = self.leer()
+            halladas = []
+            for i in range(len(palabras) - len(buscadas) + 1):
+                tramo = palabras[i:i + len(buscadas)]
+                if len({p[0] for p in tramo}) == 1 and all(b in p[1] for b, p in zip(buscadas, tramo)):
+                    halladas.append((sum(p[2] for p in tramo) // len(tramo), tramo[0][3]))
+            if halladas:
+                return max(halladas, key=lambda h: h[1])
+            if time.time() > fin:
+                return None
+            time.sleep(3)
+
+    def pulsar(self, frase, limite=60, abajo=0):
+        lugar = self.buscar(frase, limite)
+        if not lugar:
+            self.foto("no-encuentro")
+            raise RuntimeError(f"no aparece «{frase}» en pantalla")
+        self.clic(lugar[0], lugar[1] + abajo)
+        time.sleep(3)
 
     def teclas(self, *nombres):
         self.pedir("send-key", keys=[{"type": "qcode", "data": n} for n in nombres])
@@ -100,19 +139,29 @@ class Maquina:
             time.sleep(0.15)
             self.pedir("input-send-event", events=[{"type": "btn", "data": {"button": "left", "down": abajo}}])
 
-    def seguir(self, modo, limite):
+    def seguir(self, modo, limite, clave=None):
         """Lanza dentro.sh en una terminal y atiende sus peticiones hasta @@FIN."""
         self.teclas("ctrl", "alt", "t")
         time.sleep(5)
-        self.escribir(f"sudo mount -L PRUEBAS /mnt; setsid -f sh /mnt/dentro.sh {modo}; exit")
+        self.escribir("sudo mount -L PRUEBAS /mnt")
+        self.teclas("ret")
+        time.sleep(3)
+        if clave:
+            self.escribir(clave)
+            self.teclas("ret")
+            time.sleep(3)
+        self.escribir(f"sudo chmod 666 /dev/ttyS0; setsid -f sh /mnt/dentro.sh {modo}; exit")
         self.foto("terminal")
         self.teclas("ret")
-        fin, resto = time.time() + limite, b""
+        inicio, resto, vivo = time.time(), b"", False
+        fin = inicio + limite
         self.serie.settimeout(5)
         while time.time() < fin:
             try:
                 resto += self.serie.recv(65536)
             except TimeoutError:
+                if not vivo and time.time() > inicio + 60:
+                    break
                 continue
             *lineas, resto = resto.split(b"\n")
             for linea in lineas:
@@ -120,18 +169,20 @@ class Maquina:
                 orden, _, dato = linea.partition(" ")
                 if orden == "@@FIN":
                     return
-                if orden == "@@FOTO":
+                if orden == "@@HOLA":
+                    vivo = True
+                elif orden == "@@FOTO":
                     self.foto(dato)
                 elif orden == "@@TECLAS":
                     self.teclas(*dato.split())
                 elif orden == "@@ESCRIBE":
                     self.escribir(dato)
-                elif orden == "@@CLIC":
-                    self.clic(*map(int, dato.split()))
+                elif orden == "@@SINRED":
+                    self.pedir("set_link", name="red", up=False)
                 else:
                     anotar(linea)
         self.foto("sin-respuesta")
-        anotar(f"FALLO {self.nombre}: el guion no terminó en {limite} s")
+        anotar(f"FALLO {self.nombre}: el guion {'no terminó en %d s' % limite if vivo else 'no llegó a empezar'}")
 
     def apagar(self):
         self.proceso.terminate()
@@ -141,7 +192,7 @@ class Maquina:
 def uefi():
     m = Maquina("uefi", uefi=True, red=True)
     try:
-        for espera, nombre in ((9, "menu-arranque"), (9, "arrancando"), (22, "a-los-40s"), (35, "inicio")):
+        for espera, nombre in ((4, "menu-4s"), (3, "menu-7s"), (11, "arrancando"), (22, "a-los-40s"), (35, "inicio")):
             time.sleep(espera)
             m.foto(nombre)
         m.seguir("uefi", 1200)
@@ -159,21 +210,78 @@ def bios():
         m.apagar()
 
 
+def poca():
+    m = Maquina("poca", uefi=False, red=True, memoria=3072)
+    try:
+        time.sleep(90)
+        m.foto("inicio-3gb")
+        m.seguir("poca", 600)
+    finally:
+        m.apagar()
+
+
 def instalar():
     disco = Path(tempfile.mkdtemp()) / "disco.qcow2"
     subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", str(disco), "40G"], check=True)
     m = Maquina("instalar", uefi=True, red=False, disco=disco)
     try:
         time.sleep(75)
-        m.seguir("instalar", 1800)
+        m.foto("en-vivo")
+        m.seguir("instalar", 300)
+        for paso in ("bienvenida", "ubicacion", "teclado"):
+            m.buscar("siguiente")
+            m.foto(paso)
+            m.pulsar("siguiente")
+        m.buscar("borrar disco")
+        m.foto("particiones")
+        m.pulsar("borrar disco")
+        m.foto("borrar-elegido")
+        m.pulsar("siguiente")
+        m.pulsar("su nombre", abajo=32)
+        m.escribir("Prueba")
+        for _ in range(3):  # usuario y nombre del equipo se rellenan solos
+            m.teclas("tab")
+        m.escribir(CLAVE)
+        m.teclas("tab")
+        m.escribir(CLAVE)
+        m.foto("usuario")
+        m.pulsar("siguiente")
+        m.foto("resumen")
+        m.pulsar("instalar")
+        m.foto("confirmacion")
+        m.pulsar("instalar ahora")
+        inicio = time.time()
+        while time.time() < inicio + 2400:
+            m.foto("instalando")
+            if m.buscar("reiniciar ahora", 90):
+                break
+            if m.buscar("instalación fall", 0):
+                break
+        m.foto("final")
+        if not m.buscar("reiniciar ahora", 0):
+            raise RuntimeError("la instalación no terminó bien")
+        anotar(f"BIEN  instalación completa en {(time.time() - inicio) / 60:.0f} minutos")
     finally:
         m.apagar()
+
+    # Segundo arranque: solo el disco, sin la ISO.
+    d = Maquina("instalado", uefi=True, red=True, disco=disco, iso=False, vars_=m.dir / "vars.fd")
+    try:
+        time.sleep(60)
+        d.foto("entrada")
+        d.escribir(CLAVE)
+        d.teclas("ret")
+        time.sleep(45)
+        d.foto("escritorio")
+        d.seguir("instalado", 1500, CLAVE)
+    finally:
+        d.apagar()
 
 
 for parte in PARTES:
     anotar(f"\n### {parte}")
     try:
-        {"uefi": uefi, "bios": bios, "instalar": instalar}[parte]()
+        {"uefi": uefi, "bios": bios, "poca": poca, "instalar": instalar}[parte]()
     except Exception as error:  # una parte rota no debe ocultar las demás
         anotar(f"FALLO {parte}: {error!r}")
 anotar(f"\n{len(fallos)} fallos")

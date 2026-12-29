@@ -1,0 +1,45 @@
+name: Repetir pruebas
+# Prueba una ISO ya publicada, sin construirla otra vez. Se lanza al cambiar pruebas/repetir.txt («etiqueta parte...»).
+on:
+  push:
+    branches: [main]
+    paths: ['pruebas/repetir.txt']
+permissions:
+  contents: write
+concurrency:
+  group: repetir
+  cancel-in-progress: true
+
+jobs:
+  probar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Preparar
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends qemu-system-x86 qemu-utils ovmf mtools dosfstools imagemagick tesseract-ocr tesseract-ocr-spa
+          sudo chmod 666 /dev/kvm
+      - name: Descargar, unir y probar
+        run: |
+          read -r etiqueta partes < pruebas/repetir.txt
+          echo "etiqueta=$etiqueta" >> "$GITHUB_ENV"
+          mkdir iso && cd iso
+          gh release download "$etiqueta" -p '*.parte' -p '*.iso.sha256' -p partes.sha256
+          sha256sum -c partes.sha256
+          iso=$(basename ./*.iso.sha256 .sha256)
+          cat "$iso".*.parte > "$iso" && rm ./*.parte
+          sha256sum -c "$iso.sha256"
+          cd ..
+          python3 pruebas/probar.py "iso/$iso" resultados $partes
+      - name: Guardar resultados en la versión
+        if: always()
+        run: |
+          mkdir -p resultados && touch resultados/informe.txt
+          (cd resultados && zip -qr "../pruebas-repetidas-${{ github.run_number }}.zip" .)
+          gh release upload "$etiqueta" "pruebas-repetidas-${{ github.run_number }}.zip"
