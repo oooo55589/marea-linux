@@ -1,0 +1,238 @@
+#!/usr/bin/python3
+"""Primeros pasos: wifi, cuentas, inteligencia artificial e instalación."""
+import os
+import subprocess
+from pathlib import Path
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("NM", "1.0")
+from gi.repository import Gdk, GLib, Gtk, NM  # noqa: E402
+
+SIN_INICIO = Path.home() / ".config/marea/sin-inicio"
+EN_VIVO = os.path.isdir("/run/live/medium")
+CSS = b"""
+#titulo { font-family: "EB Garamond"; font-style: italic; font-size: 34px; letter-spacing: 1px; }
+#apartado { font-weight: 700; font-size: 16px; }
+#bloque { border-top: 1px solid #A9C3CC; padding-top: 12px; }
+.nota { color: #3E5A66; }
+.error { color: #A32020; }
+"""
+
+
+def abrir(*orden):
+    subprocess.Popen(orden, start_new_session=True)
+
+
+def texto(etiqueta, nota=True):
+    w = Gtk.Label(label=etiqueta, xalign=0, wrap=True, max_width_chars=48)
+    if nota:
+        w.get_style_context().add_class("nota")
+    return w
+
+
+class Wifi(Gtk.Dialog):
+    """Lista de redes y contraseña. La clave pasa por NetworkManager, nunca por la línea de órdenes."""
+
+    def __init__(self, padre, cliente, tarjeta):
+        super().__init__(title="Elegir wifi", transient_for=padre, modal=True)
+        self.cliente, self.tarjeta = cliente, tarjeta
+        self.set_default_size(400, 430)
+        caja = self.get_content_area()
+        caja.set_property("margin", 14)
+        caja.set_spacing(10)
+        self.lista = Gtk.ListBox()
+        self.lista.connect("row-selected", self.elegir)
+        self.lista.set_placeholder(texto("Buscando redes…"))
+        rollo = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, shadow_type=Gtk.ShadowType.IN)
+        rollo.add(self.lista)
+        caja.pack_start(rollo, True, True, 0)
+        self.clave = Gtk.Entry(visibility=False, placeholder_text="Contraseña del wifi", sensitive=False, activates_default=True)
+        caja.pack_start(self.clave, False, False, 0)
+        ver = Gtk.CheckButton(label="Ver la contraseña")
+        ver.connect("toggled", lambda b: self.clave.set_visibility(b.get_active()))
+        caja.pack_start(ver, False, False, 0)
+        self.estado = texto("")
+        caja.pack_start(self.estado, False, False, 0)
+        self.add_button("Cerrar", Gtk.ResponseType.CLOSE)
+        self.conectar_b = self.add_button("Conectar", Gtk.ResponseType.OK)
+        self.conectar_b.get_style_context().add_class("suggested-action")
+        self.conectar_b.set_sensitive(False)
+        self.set_default_response(Gtk.ResponseType.OK)
+        self.connect("response", self.responder)
+        tarjeta.request_scan_async(None, None)
+        self.rellenar()
+        self.reloj = GLib.timeout_add_seconds(3, self.rellenar)
+        self.connect("destroy", lambda *_: GLib.source_remove(self.reloj))
+        self.show_all()
+
+    def rellenar(self):
+        if self.lista.get_selected_row():
+            return True
+        redes = {}
+        for punto in self.tarjeta.get_access_points():
+            ssid = punto.get_ssid()
+            nombre = NM.utils_ssid_to_utf8(ssid.get_data()) if ssid else ""
+            if nombre and (nombre not in redes or punto.get_strength() > redes[nombre].get_strength()):
+                redes[nombre] = punto
+        for fila in self.lista.get_children():
+            self.lista.remove(fila)
+        for nombre, punto in sorted(redes.items(), key=lambda r: -r[1].get_strength()):
+            fila = Gtk.ListBoxRow()
+            fila.punto = punto
+            abierta = not (punto.get_flags() & getattr(NM, "80211ApFlags").PRIVACY)
+            fila.abierta = abierta
+            linea = Gtk.Box(spacing=8, margin=7)
+            linea.pack_start(Gtk.Label(label=nombre, xalign=0), True, True, 0)
+            linea.pack_end(Gtk.Label(label=f"{'Abierta, ' if abierta else ''}{punto.get_strength()} %"), False, False, 0)
+            fila.add(linea)
+            self.lista.add(fila)
+        self.lista.show_all()
+        return True
+
+    def elegir(self, _lista, fila):
+        self.conectar_b.set_sensitive(bool(fila))
+        self.clave.set_sensitive(bool(fila) and not fila.abierta)
+        if fila and not fila.abierta:
+            self.clave.grab_focus()
+
+    def responder(self, _dialogo, respuesta):
+        fila = self.lista.get_selected_row()
+        if respuesta != Gtk.ResponseType.OK or not fila:
+            self.destroy()
+            return
+        conexion = NM.SimpleConnection.new()
+        if not fila.abierta:
+            seguridad = NM.SettingWirelessSecurity.new()
+            seguridad.set_property(NM.SETTING_WIRELESS_SECURITY_PSK, self.clave.get_text())
+            conexion.add_setting(seguridad)
+        self.decir("Conectando…")
+        self.conectar_b.set_sensitive(False)
+        self.cliente.add_and_activate_connection_async(conexion, self.tarjeta, fila.punto.get_path(), None, self.activada)
+
+    def activada(self, cliente, resultado):
+        try:
+            activa = cliente.add_and_activate_connection_finish(resultado)
+        except GLib.Error as error:
+            self.decir(f"No se ha podido conectar: {error.message}", True)
+            self.conectar_b.set_sensitive(True)
+            return
+        activa.connect("notify::state", self.cambio)
+
+    def cambio(self, activa, _):
+        estado = activa.get_state()
+        if estado == NM.ActiveConnectionState.ACTIVATED:
+            self.destroy()
+        elif estado == NM.ActiveConnectionState.DEACTIVATED:
+            # Se borra el intento fallido para que no reintente con una clave mala.
+            if activa.get_connection():
+                activa.get_connection().delete_async(None, None)
+            self.decir("No ha funcionado. Revisa la contraseña y prueba otra vez.", True)
+            self.conectar_b.set_sensitive(True)
+
+    def decir(self, frase, error=False):
+        self.estado.set_text(frase)
+        estilo = self.estado.get_style_context()
+        (estilo.add_class if error else estilo.remove_class)("error")
+
+
+class Bienvenida(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="Primeros pasos")
+        self.set_icon_name("marea-bienvenida")
+        self.set_resizable(False)
+        self.set_keep_above(True)
+        self.caja = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin=20)
+        self.add(self.caja)
+        self.caja.pack_start(Gtk.Label(label="Bienvenido a Marea", name="titulo", xalign=0), False, False, 0)
+        if EN_VIVO:
+            self.caja.pack_start(texto("Estás probándola desde el USB. No toca tu disco, y al apagar se olvida todo."), False, False, 0)
+
+        self.red = texto("")
+        self.boton_red = Gtk.Button(label="Elegir wifi")
+        self.boton_red.connect("clicked", self.abrir_wifi)
+        self.bloque("Internet", self.red, [self.boton_red])
+
+        google = Gtk.Button(label="Abrir Google")
+        google.connect("clicked", lambda *_: abrir("firefox-esr", "https://www.google.com"))
+        self.bloque("Tus cuentas", texto("Entra en tu correo y tus páginas desde el navegador."), [google])
+
+        ia = Gtk.Button(label="Preguntar sin internet")
+        ia.get_style_context().add_class("suggested-action")
+        ia.connect("clicked", lambda *_: abrir("marea-chat"))
+        otros = []
+        for nombre, orden in (("Claude Code", "claude"), ("Codex", "codex"), ("Gemini", "agy")):
+            b = Gtk.Button(label=nombre)
+            b.connect("clicked", lambda _b, n=nombre, o=orden: abrir("xfce4-terminal", f"--title={n}", "-x", "marea-asistente", o))
+            otros.append(b)
+        self.bloque("Inteligencia artificial", texto("La IA local ya está dentro. Las otras tres necesitan internet y tu cuenta."), [ia], otros)
+
+        if EN_VIVO:
+            instalar = Gtk.Button(label="Instalar Marea")
+            instalar.connect("clicked", lambda *_: abrir("marea-instalar"))
+            self.bloque("¿Te la quedas?", texto("El instalador pregunta dónde y pide confirmación antes de borrar nada."), [instalar])
+
+        siempre = Gtk.CheckButton(label="Abrir esta ventana y el navegador al iniciar", active=not SIN_INICIO.exists())
+        siempre.connect("toggled", self.recordar)
+        self.caja.pack_start(siempre, False, False, 4)
+
+        self.cliente = NM.Client.new(None)
+        self.cliente.connect("notify::state", self.ver_red)
+        self.cliente.connect("notify::primary-connection", self.ver_red)
+        self.cliente.connect("device-added", self.ver_red)
+        self.ver_red()
+        self.connect("destroy", Gtk.main_quit)
+        self.show_all()
+        self.colocar()
+
+    def bloque(self, nombre, nota, *filas):
+        caja = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, name="bloque")
+        caja.pack_start(Gtk.Label(label=nombre, name="apartado", xalign=0), False, False, 0)
+        caja.pack_start(nota, False, False, 0)
+        for botones in filas:
+            fila = Gtk.Box(spacing=8)
+            for b in botones:
+                fila.pack_start(b, False, False, 0)
+            caja.pack_start(fila, False, False, 0)
+        self.caja.pack_start(caja, False, False, 0)
+
+    def colocar(self):
+        """A la derecha, para no tapar el buscador."""
+        zona = self.get_display().get_primary_monitor() or self.get_display().get_monitor(0)
+        zona = zona.get_workarea()
+        ancho, alto = self.get_size()
+        self.move(zona.x + zona.width - ancho - 28, zona.y + max(8, (zona.height - alto) // 2))
+
+    def tarjeta(self):
+        return next((d for d in self.cliente.get_devices() if d.get_device_type() == NM.DeviceType.WIFI), None)
+
+    def ver_red(self, *_):
+        activa = self.cliente.get_primary_connection()
+        wifi = self.tarjeta()
+        if activa:
+            self.red.set_text(f"Conectado a {activa.get_id()}.")
+        elif wifi:
+            self.red.set_text("Elige tu wifi y el navegador se abrirá solo.")
+        else:
+            self.red.set_text("No encuentro tarjeta wifi. Conecta un cable de red o comparte internet desde el móvil por USB.")
+        self.boton_red.set_visible(bool(wifi))
+        self.boton_red.set_no_show_all(not wifi)
+
+    def abrir_wifi(self, *_):
+        Wifi(self, self.cliente, self.tarjeta())
+
+    def recordar(self, casilla):
+        if casilla.get_active():
+            SIN_INICIO.unlink(missing_ok=True)
+        else:
+            SIN_INICIO.parent.mkdir(parents=True, exist_ok=True)
+            SIN_INICIO.touch()
+
+
+if __name__ == "__main__":
+    estilo = Gtk.CssProvider()
+    estilo.load_from_data(CSS)
+    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), estilo, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+    Bienvenida()
+    Gtk.main()

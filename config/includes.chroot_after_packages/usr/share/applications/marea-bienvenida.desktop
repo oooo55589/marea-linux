@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Primeros pasos
+Comment=Wifi, cuentas e inteligencia artificial
+Exec=marea-bienvenida
+Icon=marea-bienvenida
+Categories=System;
+Keywords=wifi;ayuda;bienvenida;
+StartupNotify=true

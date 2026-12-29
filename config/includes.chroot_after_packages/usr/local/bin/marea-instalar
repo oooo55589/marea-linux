@@ -1,0 +1,14 @@
+#!/bin/sh
+# Abre el instalador. Nada se escribe en el disco hasta la confirmación del último paso.
+if [ ! -d /run/live/medium ]; then
+    exec notify-send "Marea ya está instalada" "El instalador solo funciona desde el USB."
+fi
+restaurar() {
+    [ -e /etc/fstab.en-vivo ] && sudo mv /etc/fstab.en-vivo /etc/fstab
+    xhost -si:localuser:root >/dev/null
+}
+trap restaurar EXIT
+# El fstab de la sesión en vivo confunde al gestor de particiones.
+[ -e /etc/fstab ] && sudo mv /etc/fstab /etc/fstab.en-vivo
+xhost +si:localuser:root >/dev/null
+pkexec calamares

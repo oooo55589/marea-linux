@@ -1,0 +1,180 @@
+#!/usr/bin/python3
+"""Chat con la IA local. Solo habla con 127.0.0.1; nada sale del equipo."""
+import json
+import threading
+import urllib.error
+import urllib.request
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gdk, GLib, Gtk, Pango  # noqa: E402
+
+URL = "http://127.0.0.1:11434/api/chat"
+MODELO = "qwen3:4b"
+SISTEMA = ("Eres la IA local de Marea, un sistema operativo en español. Responde en español claro y breve, "
+           "sin tablas ni Markdown. Si no sabes algo, dilo: no tienes internet.")
+AVISO = "Funciona sin internet y puede equivocarse. Comprueba lo importante."
+CSS = b"""
+#titulo { font-family: "EB Garamond"; font-style: italic; font-size: 25px; }
+#charla, #charla text { background: #F3F8F8; }
+.aviso { color: #4C6A77; font-size: 12px; }
+"""
+
+
+class Chat(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="IA local")
+        self.set_icon_name("marea-ia")
+        self.set_default_size(620, 640)
+        self.mensajes = []
+        self.turno = 0
+
+        caja = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin=16)
+        self.add(caja)
+
+        cabecera = Gtk.Box(spacing=8)
+        titulo = Gtk.Label(label="Pregunta lo que quieras", name="titulo", xalign=0)
+        cabecera.pack_start(titulo, True, True, 0)
+        nueva = Gtk.Button(label="Empezar de nuevo")
+        nueva.connect("clicked", self.vaciar)
+        cabecera.pack_end(nueva, False, False, 0)
+        caja.pack_start(cabecera, False, False, 0)
+
+        self.texto = Gtk.TextView(name="charla", editable=False, cursor_visible=False, wrap_mode=Gtk.WrapMode.WORD_CHAR,
+                                  left_margin=4, right_margin=12, pixels_inside_wrap=3)
+        self.texto.get_accessible().set_name("Conversación")
+        self.bufer = self.texto.get_buffer()
+        self.bufer.create_tag("tu", weight=Pango.Weight.BOLD, foreground="#A8276F", pixels_above_lines=14)
+        self.bufer.create_tag("ia", weight=Pango.Weight.BOLD, foreground="#17323F", pixels_above_lines=12)
+        self.bufer.create_tag("pensar", style=Pango.Style.ITALIC, foreground="#4C6A77", scale=0.92)
+        self.bufer.create_tag("error", foreground="#A32020")
+        rollo = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        rollo.add(self.texto)
+        self.rollo = rollo
+        caja.pack_start(rollo, True, True, 0)
+
+        fila = Gtk.Box(spacing=8)
+        self.entrada = Gtk.Entry(placeholder_text="Escribe aquí tu pregunta")
+        self.entrada.connect("activate", self.enviar)
+        fila.pack_start(self.entrada, True, True, 0)
+        self.boton = Gtk.Button(label="Preguntar")
+        self.boton.get_style_context().add_class("suggested-action")
+        self.boton.connect("clicked", self.enviar)
+        fila.pack_start(self.boton, False, False, 0)
+        caja.pack_start(fila, False, False, 0)
+
+        self.pensar = Gtk.CheckButton(label="Razonar antes de contestar (más lento, mejor para problemas)")
+        caja.pack_start(self.pensar, False, False, 0)
+        aviso = Gtk.Label(label=AVISO, xalign=0, wrap=True)
+        aviso.get_style_context().add_class("aviso")
+        caja.pack_start(aviso, False, False, 0)
+
+        self.connect("destroy", self.salir)
+        self.entrada.grab_focus()
+
+    def poner(self, texto, etiqueta=None):
+        barra = self.rollo.get_vadjustment()
+        abajo = barra.get_value() + barra.get_page_size() >= barra.get_upper() - 40
+        fin = self.bufer.get_end_iter()
+        if etiqueta:
+            self.bufer.insert_with_tags_by_name(fin, texto, etiqueta)
+        else:
+            self.bufer.insert(fin, texto)
+        if abajo:
+            marca = self.bufer.create_mark(None, self.bufer.get_end_iter(), False)
+            self.texto.scroll_mark_onscreen(marca)
+            self.bufer.delete_mark(marca)
+
+    def vaciar(self, *_):
+        self.parar()
+        self.mensajes = []
+        self.bufer.set_text("")
+        self.entrada.grab_focus()
+
+    def parar(self):
+        """Invalida el turno en curso; el hilo corta la conexión y Ollama deja de calcular."""
+        self.turno += 1
+        self.boton.set_label("Preguntar")
+
+    def salir(self, *_):
+        self.turno += 1
+        Gtk.main_quit()
+
+    def enviar(self, *_):
+        if self.boton.get_label() == "Parar":
+            self.parar()
+            self.poner("\n(Parado)\n", "pensar")
+            return
+        pregunta = self.entrada.get_text().strip()
+        if not pregunta:
+            return
+        self.entrada.set_text("")
+        self.turno += 1
+        self.boton.set_label("Parar")
+        self.mensajes.append({"role": "user", "content": pregunta})
+        self.poner("Tú\n", "tu")
+        self.poner(pregunta + "\n")
+        self.poner("IA local\n", "ia")
+        self.poner("Preparando. La primera respuesta tarda más porque hay que cargar la IA en memoria.\n", "pensar")
+        threading.Thread(target=self.pedir, args=(self.turno, list(self.mensajes), self.pensar.get_active()), daemon=True).start()
+
+    def pedir(self, turno, mensajes, razonar):
+        envio = [{"role": "system", "content": SISTEMA}, *mensajes]
+        if not razonar:
+            # Este modelo siempre razona; darle el razonamiento ya cerrado hace que conteste directamente.
+            envio.append({"role": "assistant", "content": "", "thinking": "Respondo directamente y de forma breve."})
+        datos = {"model": MODELO, "messages": envio, "think": True, "stream": True, "options": {"num_ctx": 4096}}
+        peticion = urllib.request.Request(URL, json.dumps(datos).encode(), {"Content-Type": "application/json"})
+        completo, fase = "", None
+        try:
+            with urllib.request.urlopen(peticion, timeout=600) as r:
+                for linea in r:
+                    if turno != self.turno:
+                        return
+                    trozo = json.loads(linea)
+                    if "error" in trozo:
+                        raise RuntimeError(trozo["error"])
+                    m = trozo.get("message", {})
+                    idea, dicho = m.get("thinking") or "", m.get("content") or ""
+                    if not razonar:
+                        idea, dicho = "", idea + dicho
+                    if idea:
+                        if fase is None:
+                            fase = "idea"
+                        GLib.idle_add(self.trozo, turno, idea, "pensar")
+                    if dicho:
+                        if fase != "dicho":
+                            dicho = dicho.lstrip()
+                            if fase == "idea":
+                                GLib.idle_add(self.trozo, turno, "\n\n", None)
+                            fase = "dicho" if dicho else fase
+                        completo += dicho
+                        GLib.idle_add(self.trozo, turno, dicho, None)
+            GLib.idle_add(self.terminar, turno, completo, None)
+        except (OSError, ValueError, RuntimeError) as error:
+            GLib.idle_add(self.terminar, turno, completo, str(error))
+
+    def trozo(self, turno, texto, etiqueta):
+        if turno == self.turno:
+            self.poner(texto, etiqueta)
+
+    def terminar(self, turno, completo, error):
+        if turno != self.turno:
+            return
+        if error:
+            self.poner(f"La IA no ha podido contestar ({error}). Cierra programas para liberar memoria y prueba otra vez.", "error")
+        if completo:
+            self.mensajes.append({"role": "assistant", "content": completo})
+        else:
+            self.mensajes.pop()
+        self.poner("\n")
+        self.boton.set_label("Preguntar")
+
+
+if __name__ == "__main__":
+    estilo = Gtk.CssProvider()
+    estilo.load_from_data(CSS)
+    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), estilo, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+    Chat().show_all()
+    Gtk.main()

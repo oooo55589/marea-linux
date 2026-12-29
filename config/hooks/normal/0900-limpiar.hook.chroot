@@ -1,0 +1,7 @@
+#!/bin/sh
+# Solo se quita documentación y traducciones que no sean español o inglés; las licencias se conservan.
+set -e
+find /usr/share/locale -mindepth 1 -maxdepth 1 -type d ! -name 'es*' ! -name 'en*' -exec rm -rf {} +
+find /usr/share/man -mindepth 1 -maxdepth 1 -type d ! -name 'man*' ! -name 'es*' -exec rm -rf {} +
+find /usr/share/doc -type f ! -name copyright -delete
+rm -rf /var/cache/apt/*.bin /var/lib/apt/lists/*

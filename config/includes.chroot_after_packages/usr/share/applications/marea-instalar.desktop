@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Instalar Marea
+Comment=Pasa Marea al disco; pregunta antes de borrar
+Exec=marea-instalar
+Icon=marea-instalar
+Categories=System;
+Keywords=instalar;disco;
+StartupNotify=true
+TryExec=calamares

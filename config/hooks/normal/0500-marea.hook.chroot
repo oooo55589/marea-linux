@@ -1,0 +1,49 @@
+#!/bin/sh
+# Ajustes que necesitan ejecutarse dentro del sistema.
+set -e
+
+sed -i 's/^# *es_ES.UTF-8/es_ES.UTF-8/; s/^# *en_US.UTF-8/en_US.UTF-8/' /etc/locale.gen
+locale-gen
+update-locale LANG=es_ES.UTF-8
+ln -sf /usr/share/zoneinfo/Europe/Madrid /etc/localtime
+echo Europe/Madrid > /etc/timezone
+sed -i 's/^XKBLAYOUT=.*/XKBLAYOUT="es"/' /etc/default/keyboard
+
+# Nombre propio. ID sigue siendo «debian» porque GRUB firmado y APT dependen de él.
+dpkg-divert --add --rename --divert /usr/lib/os-release.debian /usr/lib/os-release
+cat > /usr/lib/os-release <<'OS'
+PRETTY_NAME="Marea 1.0"
+NAME="Marea"
+VERSION_ID="13"
+VERSION="1.0, basada en Debian 13"
+VERSION_CODENAME=trixie
+DEBIAN_VERSION_FULL=13
+ID=debian
+HOME_URL="https://github.com/oooo55589/marea-linux"
+SUPPORT_URL="https://github.com/oooo55589/marea-linux/issues"
+OS
+printf 'Marea 1.0 \\n \\l\n\n' > /etc/issue
+
+chmod 755 /usr/local/bin/*
+# Los iconos se nombran «marea-*»; Papirus los hereda de hicolor.
+gtk-update-icon-cache -f /usr/share/icons/hicolor || true
+fc-cache -f
+update-alternatives --set x-terminal-emulator /usr/bin/xfce4-terminal.wrapper
+update-alternatives --set x-www-browser /usr/bin/firefox-esr
+
+# IA local: solo escucha en este equipo y arranca cuando alguien la llama.
+groupadd -g 890 ollama
+useradd -r -u 890 -g ollama -d /var/lib/ollama -s /usr/sbin/nologin ollama
+mkdir -p /var/lib/ollama/models
+chown -R ollama:ollama /var/lib/ollama
+
+systemctl enable ollama.socket ufw.service power-profiles-daemon.service fstrim.timer
+sed -i 's/^ENABLED=.*/ENABLED=yes/' /etc/ufw/ufw.conf
+# Nada del escritorio necesita esperar a la red para arrancar.
+systemctl disable NetworkManager-wait-online.service || true
+systemctl mask systemd-networkd-wait-online.service
+
+groupadd -rf autologin
+plymouth-set-default-theme marea
+echo 'COMPRESS=zstd' > /etc/initramfs-tools/conf.d/marea
+update-initramfs -u -k all

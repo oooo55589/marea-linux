@@ -1,0 +1,8 @@
+[Unit]
+Description=IA local de Marea (solo este equipo)
+
+[Socket]
+ListenStream=127.0.0.1:11434
+
+[Install]
+WantedBy=sockets.target

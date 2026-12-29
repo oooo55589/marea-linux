@@ -1,0 +1,39 @@
+# Base en vivo
+live-boot live-config live-config-systemd systemd-sysv sudo locales console-setup keyboard-configuration
+ca-certificates curl nano less unzip zstd bash-completion man-db dbus-user-session dbus-x11 libpam-systemd
+
+# Equipo: firmware de wifi, gráficos y sonido, y microcódigo
+firmware-iwlwifi firmware-intel-graphics firmware-intel-misc firmware-intel-sound firmware-sof-signed
+firmware-realtek firmware-atheros firmware-mediatek firmware-brcm80211 firmware-amd-graphics firmware-misc-nonfree
+intel-microcode amd64-microcode
+libgl1-mesa-dri mesa-va-drivers mesa-vulkan-drivers intel-media-va-driver
+
+# Escritorio
+xserver-xorg-core xserver-xorg-input-libinput x11-xserver-utils x11-utils xinit
+lightdm lightdm-gtk-greeter xfce4-session xfce4-settings xfce4-panel xfdesktop4 xfwm4 picom
+xfce4-terminal xfce4-whiskermenu-plugin xfce4-pulseaudio-plugin xfce4-power-manager xfce4-power-manager-plugins
+xfce4-notifyd libnotify-bin xfce4-screenshooter xfce4-taskmanager lxpolkit
+thunar thunar-volman thunar-archive-plugin xarchiver gvfs gvfs-backends gvfs-fuse
+mousepad ristretto atril mpv xdg-utils xdg-user-dirs xdg-user-dirs-gtk
+gnome-themes-extra papirus-icon-theme dmz-cursor-theme librsvg2-common librsvg2-bin
+fonts-cabin fonts-ebgaramond fonts-dejavu-core fonts-noto-color-emoji fonts-liberation
+python3-gi gir1.2-gtk-3.0 gir1.2-nm-1.0
+
+# Red, sonido y Bluetooth
+network-manager network-manager-applet wpasupplicant wireless-regdb iw blueman
+pipewire-audio pavucontrol rtkit
+
+# Navegador
+firefox-esr firefox-esr-l10n-es-es
+
+# Rendimiento y seguridad
+systemd-zram-generator power-profiles-daemon ufw unattended-upgrades apparmor apparmor-utils
+plymouth plymouth-themes
+
+# Instalador y arranque del sistema instalado
+calamares qml6-module-qtquick qml6-module-qtquick-window os-prober efibootmgr
+grub-common grub2-common grub-pc-bin grub-efi-amd64-bin grub-efi-amd64-signed shim-signed
+cryptsetup cryptsetup-initramfs dosfstools exfatprogs ntfs-3g btrfs-progs squashfs-tools rsync parted
+
+# Asistentes de terminal
+git ripgrep bubblewrap

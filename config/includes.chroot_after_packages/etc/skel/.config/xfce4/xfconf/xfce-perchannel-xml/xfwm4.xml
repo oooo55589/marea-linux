@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<channel name="xfwm4" version="1.0">
+  <property name="general" type="empty">
+    <property name="theme" type="string" value="Marea"/>
+    <property name="title_font" type="string" value="Cabin Bold 11"/>
+    <property name="button_layout" type="string" value="O|HMC"/>
+    <!-- Las animaciones y sombras las pone picom. -->
+    <property name="use_compositing" type="bool" value="false"/>
+    <property name="workspace_count" type="int" value="2"/>
+    <property name="wrap_windows" type="bool" value="false"/>
+    <property name="tile_on_move" type="bool" value="true"/>
+    <property name="placement_ratio" type="int" value="40"/>
+  </property>
+</channel>

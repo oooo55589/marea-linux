@@ -1,0 +1,61 @@
+/* Parte de Adwaita (incluido en GTK) y cambia colores, bordes y formas. */
+@import url("resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained.css");
+
+@define-color papel #F3F8F8;
+@define-color sonda #DCECF0;
+@define-color bajio #BFDDE5;
+@define-color orilla #9ECBD8;
+@define-color tierra #EFDFA8;
+@define-color tinta #17323F;
+@define-color magenta #A8276F;
+@define-color theme_bg_color #F3F8F8;
+@define-color theme_fg_color #17323F;
+@define-color theme_base_color #FFFFFF;
+@define-color theme_text_color #17323F;
+@define-color theme_selected_bg_color #A8276F;
+@define-color theme_selected_fg_color #FFFFFF;
+@define-color borders #A9C3CC;
+
+window, dialog, .background { background-color: @papel; color: @tinta; }
+.view, textview text, entry, treeview.view { color: @tinta; }
+.view:selected, treeview.view:selected, iconview:selected, textview text selection, entry selection, label selection,
+row:selected, .sidebar row:selected, flowbox flowboxchild:selected { background-color: @magenta; color: #fff; }
+
+button { background: #fff; border: 1px solid @borders; border-radius: 7px; box-shadow: none; text-shadow: none; color: @tinta; transition: background 120ms ease; }
+button:hover { background: @sonda; }
+button:active, button:checked { background: @bajio; }
+button:disabled { background: @papel; color: alpha(@tinta, .45); }
+button:focus { outline: 2px solid @magenta; outline-offset: 1px; }
+button.flat, toolbar button, headerbar button.flat { background: transparent; border-color: transparent; }
+button.flat:hover, toolbar button:hover { background: @bajio; }
+button.suggested-action { background: @magenta; border-color: @magenta; color: #fff; }
+button.suggested-action:hover { background: #8D1E5C; }
+button.suggested-action:disabled { background: alpha(@magenta, .4); border-color: transparent; }
+entry { background: #fff; border: 1px solid @borders; border-radius: 7px; box-shadow: none; }
+entry:focus { border-color: @magenta; box-shadow: inset 0 0 0 1px @magenta; }
+headerbar, toolbar, menubar, .primary-toolbar { background: @sonda; border-color: @borders; box-shadow: none; }
+.sidebar, placessidebar, placessidebar list { background: @sonda; }
+notebook > header { background: @sonda; border-color: @borders; }
+notebook > header tab:checked { box-shadow: inset 0 -3px @magenta; }
+switch:checked, scale highlight, progressbar progress, levelbar block.filled { background: @magenta; border-color: @magenta; }
+check:checked, radio:checked { background: @magenta; border-color: @magenta; color: #fff; }
+menu, .menu, .context-menu, popover.background { background: #fff; border: 1px solid @borders; border-radius: 8px; padding: 4px; }
+menuitem { border-radius: 5px; padding: 5px 8px; }
+menuitem:hover, popover modelbutton:hover { background: @bajio; color: @tinta; }
+tooltip, tooltip.background { background: @tinta; color: @papel; border-radius: 6px; }
+scrollbar slider { background: #8FB0BB; }
+scrollbar slider:hover { background: @tinta; }
+
+/* Barra: papel de carta con marco a escala, como el borde de una carta náutica. */
+.xfce4-panel.background { background-color: @papel; background-image: linear-gradient(90deg, @tinta 50%, @bajio 50%); background-size: 96px 3px; background-repeat: repeat-x; background-position: 0 0; color: @tinta; font-weight: 600; }
+.xfce4-panel button { background: transparent; border: 0; border-radius: 8px; padding: 2px 7px; margin: 5px 1px 2px; color: @tinta; }
+.xfce4-panel button:hover { background: @sonda; }
+.xfce4-panel button:checked { background: @bajio; }
+.xfce4-panel .tasklist button:checked { box-shadow: inset 0 -2px @magenta; }
+
+#whiskermenu-window { background: @papel; border: 1px solid @tinta; border-radius: 10px; }
+#whiskermenu-window .view, #whiskermenu-window treeview.view { background: transparent; }
+
+#lightdm-gtk-greeter, #XfceNotifyWindow { color: @tinta; }
+#login_window, #panel_window { background: @papel; border: 1px solid @tinta; }
+#XfceNotifyWindow { background: @papel; border: 1px solid @tinta; border-radius: 9px; }

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=IA local
+Comment=Pregunta sin internet; nada sale de este equipo
+Exec=marea-chat
+Icon=marea-ia
+Categories=Utility;
+Keywords=ia;qwen;ollama;chat;
+StartupNotify=true

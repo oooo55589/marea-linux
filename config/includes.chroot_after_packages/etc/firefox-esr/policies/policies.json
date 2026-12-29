@@ -1,0 +1,14 @@
+{
+  "policies": {
+    "Homepage": { "URL": "https://www.google.com", "StartPage": "homepage" },
+    "RequestedLocales": ["es-ES"],
+    "OverrideFirstRunPage": "",
+    "OverridePostUpdatePage": "",
+    "DontCheckDefaultBrowser": true,
+    "DisableTelemetry": true,
+    "DisableFirefoxStudies": true,
+    "SkipTermsOfUse": true,
+    "UserMessaging": { "WhatsNew": false, "ExtensionRecommendations": false, "FeatureRecommendations": false, "SkipOnboarding": true, "MoreFromMozilla": false },
+    "Preferences": { "browser.aboutwelcome.enabled": { "Value": false, "Status": "default" } }
+  }
+}

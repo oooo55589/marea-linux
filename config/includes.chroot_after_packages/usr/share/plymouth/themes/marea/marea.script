@@ -1,0 +1,23 @@
+Window.SetBackgroundTopColor(0.953, 0.973, 0.973);
+Window.SetBackgroundBottomColor(0.863, 0.925, 0.941);
+logo = Image("logo.png");
+sprite = Sprite(logo);
+sprite.SetX(Window.GetWidth() / 2 - logo.GetWidth() / 2);
+sprite.SetY(Window.GetHeight() / 2 - logo.GetHeight() / 2);
+t = 0;
+fun pulso() { t++; sprite.SetOpacity(0.8 + 0.2 * Math.Cos(t / 16)); }
+Plymouth.SetRefreshFunction(pulso);
+
+fun clave(texto, puntos) {
+  aviso = Image.Text(texto, 0.09, 0.2, 0.25);
+  avisoS = Sprite(aviso);
+  avisoS.SetPosition(Window.GetWidth() / 2 - aviso.GetWidth() / 2, Window.GetHeight() * 0.7, 10);
+  marcas = "";
+  for (i = 0; i < puntos; i++) marcas += "•";
+  cifra = Image.Text(marcas, 0.66, 0.15, 0.43);
+  cifraS = Sprite(cifra);
+  cifraS.SetPosition(Window.GetWidth() / 2 - cifra.GetWidth() / 2, Window.GetHeight() * 0.75, 10);
+}
+Plymouth.SetDisplayPasswordFunction(clave);
+fun normal() { avisoS = NULL; cifraS = NULL; }
+Plymouth.SetDisplayNormalFunction(normal);

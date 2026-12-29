@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Marea
+Description=Isóbatas que respiran
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/marea
+ScriptFile=/usr/share/plymouth/themes/marea/marea.script

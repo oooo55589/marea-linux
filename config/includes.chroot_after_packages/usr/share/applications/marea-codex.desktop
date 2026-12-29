@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Codex
+Comment=Ya incluido; entra con tu cuenta
+Exec=xfce4-terminal --title=Codex -x marea-asistente codex
+Icon=marea-codex
+Categories=Development;
+Keywords=ia;codex;chatgpt;
+StartupNotify=true

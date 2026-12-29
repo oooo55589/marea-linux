@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Animaciones
+Exec=marea-animaciones
+OnlyShowIn=XFCE;
+NoDisplay=true

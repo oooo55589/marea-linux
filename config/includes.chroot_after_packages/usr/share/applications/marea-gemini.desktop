@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Gemini (Antigravity)
+Comment=Se descarga de su web la primera vez
+Exec=xfce4-terminal --title=Gemini -x marea-asistente agy
+Icon=marea-gemini
+Categories=Development;
+Keywords=ia;gemini;agy;antigravity;
+StartupNotify=true

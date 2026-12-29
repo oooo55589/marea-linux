@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Ventana de permisos
+Exec=lxpolkit
+OnlyShowIn=XFCE;
+NoDisplay=true

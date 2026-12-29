@@ -1,0 +1,36 @@
+#!/bin/bash
+# Abre un asistente de terminal. Los que no son libres se bajan de su web oficial la primera vez.
+export PATH="$HOME/.local/bin:$PATH"
+orden=$1
+case $orden in
+    claude) nombre="Claude Code"; web=https://claude.ai/install.sh; empresa=Anthropic ;;
+    agy) nombre="Gemini (Antigravity CLI)"; web=https://antigravity.google/cli/install.sh; empresa=Google ;;
+    codex) nombre="Codex"; web= ;;
+    *) echo "Uso: marea-asistente claude|codex|agy" >&2; exit 2 ;;
+esac
+
+terminar() { echo; read -rp "Pulsa Intro para cerrar. " _; exit "${1:-0}"; }
+
+if ! command -v "$orden" >/dev/null; then
+    [ -n "$web" ] || { echo "Falta $nombre en este equipo."; terminar 1; }
+    echo "$nombre es un programa de $empresa y no viene dentro de Marea."
+    echo "Se va a descargar de su web oficial: $web"
+    [ -d /run/live/medium ] && echo "Estás probando Marea desde el USB: al apagar habrá que descargarlo otra vez."
+    echo
+    read -rp "¿Descargar e instalar ahora? [S/n] " si
+    [[ $si =~ ^[Nn] ]] && exit 0
+    guion=$(mktemp)
+    trap 'rm -f "$guion"' EXIT
+    if ! curl -fsSL --proto '=https' --tlsv1.2 "$web" -o "$guion"; then
+        echo "No se ha podido descargar. Comprueba la conexión a internet y vuelve a abrir el icono."
+        terminar 1
+    fi
+    bash "$guion" || { echo "El instalador de $nombre ha fallado."; terminar 1; }
+    hash -r
+    command -v "$orden" >/dev/null || { echo "El instalador terminó, pero no aparece la orden «$orden»."; terminar 1; }
+fi
+
+mkdir -p "$HOME/Proyectos" && cd "$HOME/Proyectos" || exit 1
+echo "$nombre trabaja en la carpeta Proyectos. La primera vez te pedirá entrar con tu cuenta."
+echo
+"$orden" || terminar $?

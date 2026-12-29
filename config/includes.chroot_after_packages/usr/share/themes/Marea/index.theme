@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=X-GNOME-Metatheme
+Name=Marea
+Comment=Colores de carta náutica
+
+[X-GNOME-Metatheme]
+GtkTheme=Marea
+IconTheme=Papirus-Light
+CursorTheme=DMZ-White
