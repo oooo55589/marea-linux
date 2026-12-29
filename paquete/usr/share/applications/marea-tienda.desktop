@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Tienda de aplicaciones
+Comment=Instala programas de Debian y de Flathub
+Exec=marea-tienda
+Icon=org.gnome.Software
+Categories=System;
+Keywords=instalar;programas;aplicaciones;descargar;flathub;
+StartupNotify=true

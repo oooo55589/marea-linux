@@ -1,7 +1,7 @@
 #!/bin/sh
 # Pruebas que corren dentro de la máquina virtual, con el usuario de la sesión en vivo.
-# Habla con probar.py por el puerto serie. Uso: sh dentro.sh uefi|bios|poca|instalar|instalado|diagnostico|actualizar1|2|3
-# Las fases actualizar* corren como root.
+# Habla con probar.py por el puerto serie. Uso: sh dentro.sh uefi|bios|poca|instalar|instalado|diagnostico|actualizar1|2|3|apps|carga
+# Las fases actualizar* y apps corren como root.
 exec >/dev/ttyS0 2>&1
 echo; echo "@@HOLA"
 
@@ -65,6 +65,12 @@ uefi() {
         si "$orden se instala desde su web" hasta 200 test -e "$HOME/.local/bin/$orden"
         sleep 25; foto "$orden-abierto"; fuera marea-asistente; fuera xfce4-terminal
     done
+    no "desde el USB la pantalla no se bloquea" pgrep -f bin/light-locker
+    si "reloj en hora por internet" hasta 60 sh -c "timedatectl show -p NTPSynchronized --value | grep -x yes"
+    si "Firefox no se ha caído" sh -c "! find ~/.mozilla -name '*.extra' | grep ."
+    abre xfce4-terminal --maximize -x marea-informe; sleep 90; foto informe
+    si "el informe no enseña usuario, red ni direcciones" sh -c "! grep -E '/home/|([0-9]{1,3}[.]){3}[0-9]{1,3}|https?://' ~/informe-marea.txt"
+    cat ~/informe-marea.txt; fuera marea-informe
     fuera firefox-esr; fuera marea-bienvenida
     abre thunar; sleep 5; foto archivos; fuera thunar; fuera Thunar
     sleep 60; foto escritorio
@@ -255,6 +261,37 @@ diagnostico() { # lo que cambia en un equipo real o no se miró antes: navegador
     for p in $(pgrep ollama); do sudo grep -oE '/[^ ]*ggml[^ ]*' "/proc/$p/maps" | sort -u; done
     sudo journalctl -u ollama-motor --no-pager | cut -c1-400 | tail -60
     du -sm "$HOME" /tmp 2>/dev/null; free -m; df -h /
+}
+
+usuario() { sudo -u prueba env DISPLAY=:0 XAUTHORITY=/home/prueba/.Xauthority LANG=es_ES.UTF-8 \
+    XDG_RUNTIME_DIR=/run/user/$(id -u prueba) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u prueba)/bus XDG_CURRENT_DESKTOP=XFCE "$@"; }
+
+apps() { # como root: programas de fuera en Marea ya instalada, con los permisos de la persona
+    fuera firefox-esr; fuera marea-bienvenida
+    usuario setsid -f marea-tienda >/tmp/tienda.txt 2>&1; sleep 60; foto tienda; cat /tmp/tienda.txt | tail -5
+    si "la tienda se abre" pgrep -x gnome-software
+    ps -o rss,comm -C gnome-software; pkill -x gnome-software
+    si "Flathub viene configurado" sh -c "flatpak remotes --system | grep -q flathub"
+    no "Flathub no instala sin contraseña" usuario timeout 60 flatpak install -y --noninteractive flathub org.gnome.clocks
+    si "se instala una app de Flathub" flatpak install -y --noninteractive flathub org.gnome.clocks
+    usuario setsid -f flatpak run org.gnome.clocks >/tmp/reloj.txt 2>&1; sleep 25; foto app-flathub; tail -3 /tmp/reloj.txt
+    si "la app de Flathub se abre" pgrep -f gnome-clocks
+    flatpak kill org.gnome.clocks
+
+    apt-get update -q >/dev/null
+    usuario mkdir -p /home/prueba/Descargas
+    usuario sh -c 'cd ~/Descargas && apt-get download galculator && mv galculator_*.deb calculadora.deb'
+    echo "Programa que abre los .deb: $(usuario xdg-mime query default application/vnd.debian.binary-package)"
+    usuario setsid -f xdg-open /home/prueba/Descargas/calculadora.deb >/tmp/deb.txt 2>&1; sleep 10; foto deb-aviso; cat /tmp/deb.txt
+    no "nada se instala antes de contestar" dpkg -s galculator
+    escribe "si"; teclas ret; sleep 10; foto deb-contrasena
+    no "nada se instala antes de la contraseña" dpkg -s galculator
+    escribe "prueba1234"; teclas ret
+    si "el .deb se instala" hasta 180 dpkg -s galculator
+    sleep 5; foto deb-instalado; teclas ret
+    usuario setsid -f galculator >/dev/null 2>&1; sleep 6; foto deb-abierto
+    si "el programa del .deb se abre" pgrep -x galculator
+    df -h /
 }
 
 roto() { # errores del sistema y procesos caídos desde el arranque

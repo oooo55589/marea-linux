@@ -1,0 +1,6 @@
+# Actualizaciones propias de Marea. Solo se instalan si las firma la clave de Signed-By.
+Enabled: no
+Types: deb
+URIs: https://github.com/oooo55589/marea-linux/releases/latest/download/
+Suites: /
+Signed-By: /usr/share/keyrings/marea.asc

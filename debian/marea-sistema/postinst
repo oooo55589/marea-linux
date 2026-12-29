@@ -1,0 +1,6 @@
+#!/bin/sh
+# Nada de aquí es imprescindible para arrancar: un tropiezo no debe dejar el paquete a medias.
+[ "$1" = configure ] || exit 0
+[ -d /run/systemd/system ] && systemctl daemon-reload
+gtk-update-icon-cache -qf /usr/share/icons/hicolor
+exit 0

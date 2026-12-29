@@ -353,6 +353,16 @@ def instalar():
         d.apagar()
 
 
+def apps():
+    disco, variables = instalar_en_disco()
+    d = Maquina("apps", uefi=True, red=True, disco=disco, iso=False, vars_=variables)
+    try:
+        entrar(d)
+        d.seguir("apps", 2400, CLAVE, root=True)
+    finally:
+        d.apagar()
+
+
 def actualizar():
     repos = Path(tempfile.mkdtemp(prefix="repos-"))
     subprocess.run(["bash", str(AQUI / "repos.sh"), str(ISO.parent / "paquetes"), str(repos)], check=True)
@@ -380,7 +390,7 @@ def actualizar():
 for parte in PARTES:
     anotar(f"\n### {parte}")
     try:
-        {"uefi": uefi, "bios": bios, "poca": poca, "instalar": instalar, "actualizar": actualizar, "diagnostico": diagnostico,
+        {"uefi": uefi, "bios": bios, "poca": poca, "instalar": instalar, "actualizar": actualizar, "apps": apps, "diagnostico": diagnostico,
          "carga8g": lambda: carga(8192), "carga16g": lambda: carga(16384)}[parte.rstrip("0123456789")]()
     except Exception as error:  # una parte rota no debe ocultar las demás
         anotar(f"FALLO {parte}: {error!r}")

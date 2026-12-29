@@ -160,13 +160,15 @@ class Bienvenida(Gtk.Window):
 
         ia = Gtk.Button(label="Preguntar sin internet")
         ia.get_style_context().add_class("suggested-action")
-        ia.connect("clicked", lambda *_: abrir("marea-chat"))
+        ia.connect("clicked", lambda *_: self.lanzar("marea-chat"))
+        informe = Gtk.Button(label="Informe de problemas")
+        informe.connect("clicked", lambda *_: self.lanzar("xfce4-terminal", "--maximize", "--title=Informe de problemas", "-x", "marea-informe"))
         otros = []
         for nombre, orden in (("Claude Code", "claude"), ("Codex", "codex"), ("Gemini", "agy")):
             b = Gtk.Button(label=nombre)
-            b.connect("clicked", lambda _b, n=nombre, o=orden: abrir("xfce4-terminal", f"--title={n}", "-x", "marea-asistente", o))
+            b.connect("clicked", lambda _b, n=nombre, o=orden: self.lanzar("xfce4-terminal", f"--title={n}", "-x", "marea-asistente", o))
             otros.append(b)
-        self.bloque("Inteligencia artificial", texto("La IA local ya está dentro. Las otras tres necesitan internet y tu cuenta."), [ia], otros)
+        self.bloque("Inteligencia artificial", texto("La IA local ya está dentro. Las otras tres necesitan internet y tu cuenta."), [ia, informe], otros)
 
         if EN_VIVO:
             instalar = Gtk.Button(label="Instalar Marea")
@@ -176,6 +178,12 @@ class Bienvenida(Gtk.Window):
         siempre = Gtk.CheckButton(label="Abrir esta ventana y el navegador al iniciar", active=not SIN_INICIO.exists())
         siempre.connect("toggled", self.recordar)
         self.caja.pack_start(siempre, False, False, 4)
+
+        if not EN_VIVO:
+            encendidas = subprocess.run(["marea-actualizaciones", "estado"], capture_output=True, text=True).stdout.strip() == "encendidas"
+            self.al_dia = Gtk.CheckButton(label="Poner Marea al día sola (con el cargador puesto)", active=encendidas)
+            self.al_dia_id = self.al_dia.connect("toggled", self.actualizaciones)
+            self.caja.pack_start(self.al_dia, False, False, 0)
 
         self.cliente = NM.Client.new(None)
         self.cliente.connect("notify::state", self.ver_red)
@@ -221,6 +229,25 @@ class Bienvenida(Gtk.Window):
 
     def abrir_wifi(self, *_):
         Wifi(self, self.cliente, self.tarjeta())
+
+    def lanzar(self, *orden):
+        """Deja de estar encima de todo, para no tapar la ventana que se abre."""
+        self.set_keep_above(False)
+        abrir(*orden)
+
+    def actualizaciones(self, casilla):
+        """Pide la contraseña; si se cancela, la casilla vuelve a como estaba."""
+        quiere = casilla.get_active()
+        casilla.set_sensitive(False)
+        proceso = subprocess.Popen(["pkexec", "marea-actualizaciones", "si" if quiere else "no"])
+
+        def acabado(_pid, estado):
+            if estado:
+                with casilla.handler_block(self.al_dia_id):
+                    casilla.set_active(not quiere)
+            casilla.set_sensitive(True)
+
+        GLib.child_watch_add(proceso.pid, acabado)
 
     def recordar(self, casilla):
         if casilla.get_active():

@@ -1,0 +1,59 @@
+#!/bin/bash
+# Abre un asistente de terminal. Los que no son libres se bajan de su web oficial la primera vez.
+export PATH="$HOME/.local/bin:$PATH"
+orden=$1
+case $orden in
+    claude) nombre="Claude Code"; web=https://claude.ai/install.sh; empresa=Anthropic ;;
+    agy) nombre="Gemini (Antigravity CLI)"; web=https://antigravity.google/cli/install.sh; empresa=Google ;;
+    codex) nombre="Codex"; web= ;;
+    *) echo "Uso: marea-asistente claude|codex|agy" >&2; exit 2 ;;
+esac
+
+# La ventana nunca se cierra sola: si algo falla, el mensaje tiene que poder leerse.
+cerrar() { echo; read -rp "Pulsa Intro para cerrar. " _; exit "$1"; }
+
+fallo() { # PASO CÓDIGO EXPLICACIÓN
+    mkdir -p "$HOME/.cache/marea"
+    echo "$(date '+%d/%m %H:%M') $orden, $1: código $2" >> "$HOME/.cache/marea/fallos"
+    printf '\n\033[1;31mNo ha funcionado: %s (código %s).\033[0m\n%s\n' "$1" "$2" "$3"
+    echo "Si sigue fallando, abre «Informe de problemas» en el menú y haz una foto."
+    cerrar 1
+}
+
+red() { # CÓDIGO_DE_CURL
+    case $1 in
+        6) echo "No hay internet o el wifi no resuelve direcciones. Comprueba que el navegador abre páginas." ;;
+        7 | 28) echo "La web no responde. Comprueba la conexión y prueba otra vez." ;;
+        35 | 60) echo "La conexión segura falla. Suele pasar si el reloj está mal: este equipo cree que es $(date '+%d/%m/%Y, %H:%M')." ;;
+        22) echo "La web ha rechazado la descarga. Puede no estar disponible en tu país o estar caída." ;;
+        *) echo "Comprueba la conexión a internet y vuelve a abrir el icono." ;;
+    esac
+}
+
+if ! command -v "$orden" >/dev/null; then
+    [ -n "$web" ] || fallo "falta $nombre en este equipo" 127 "Marea debería traerlo dentro."
+    echo "$nombre es un programa de $empresa y no viene dentro de Marea."
+    echo "Se va a descargar de su web oficial: $web"
+    [ -d /run/live/medium ] && echo "Estás probando Marea desde el USB: al apagar habrá que descargarlo otra vez."
+    echo
+    read -rp "¿Descargar e instalar ahora? [S/n] " si
+    [[ $si =~ ^[Nn] ]] && exit 0
+    libres=$(df -Pm "$HOME" | awk 'NR==2 {print $4}')
+    [ "$libres" -ge 1000 ] || fallo "falta espacio" 28 "Hace falta 1 GB libre y quedan $libres MB. Desde el USB, el espacio sale de la memoria del equipo."
+    guion=$(mktemp)
+    trap 'rm -f "$guion"' EXIT
+    curl -fsSL --proto '=https' --tlsv1.2 --connect-timeout 20 "$web" -o "$guion" || { c=$?; fallo "descargar $nombre" $c "$(red $c)"; }
+    bash "$guion" || fallo "instalar $nombre" $? "El mensaje de su instalador está justo encima."
+    hash -r
+    command -v "$orden" >/dev/null || fallo "encontrar $nombre" 127 "El instalador terminó, pero no aparece la orden «$orden»."
+fi
+
+mkdir -p "$HOME/Proyectos" && cd "$HOME/Proyectos" || exit 1
+echo "$nombre trabaja en la carpeta Proyectos. La primera vez te pedirá entrar con tu cuenta en el navegador."
+echo "Si te da un código para copiar, en esta ventana se pega con Ctrl+Mayús+V."
+echo
+"$orden"; codigo=$?
+# 130 es salir con Ctrl+C, no un fallo.
+[ $codigo = 0 ] || [ $codigo = 130 ] || fallo "usar $nombre" $codigo "El mensaje del programa está justo encima."
+echo "$nombre se ha cerrado."
+cerrar 0

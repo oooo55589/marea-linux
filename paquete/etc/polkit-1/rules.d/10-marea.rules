@@ -1,0 +1,8 @@
+// Instalar programas pide siempre la contraseña. Desde el USB no: allí nadie ha elegido una.
+polkit.addRule(function(action, subject) {
+    var pide = action.id.indexOf("org.freedesktop.packagekit.package-install") == 0 ||
+        action.id == "org.freedesktop.Flatpak.app-install" || action.id == "org.freedesktop.Flatpak.runtime-install";
+    if (!pide) return polkit.Result.NOT_HANDLED;
+    try { polkit.spawn(["test", "-d", "/run/live/medium"]); } catch (e) { return polkit.Result.AUTH_ADMIN_KEEP; }
+    return polkit.Result.NOT_HANDLED;
+});

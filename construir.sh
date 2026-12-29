@@ -3,13 +3,13 @@
 # Uso: ./construir.sh CARPETA_SALIDA
 set -euo pipefail
 
-VERSION=1.0
 OLLAMA=v0.40.26
 OLLAMA_SHA=af4d3fd9162092b20626fcf1c28903d45fffe4b32a58a10343121467122a802d
 CODEX=0.180.0
 CODEX_SHA=2cb8bcc392ab7d5a18e767bbd7350fbd88d499ada25d6ba7baaf33dc10b70cb2
 
 repo=$(cd "$(dirname "$0")" && pwd)
+VERSION=$(cat "$repo/VERSION")
 salida=$(mkdir -p "$1" && cd "$1" && pwd)
 obra=$(mktemp -d "${TMPDIR:-/var/tmp}/marea.XXXX")
 
@@ -25,7 +25,9 @@ bajar() { # URL SHA256 DESTINO
 
 cd "$obra"
 cp -r "$repo/config" config
-raiz=config/includes.chroot_after_packages
+cp -r "$repo/paquete" marea-sistema
+raiz=marea-sistema
+sed -i "s/@VERSION@/$VERSION/" config/includes.chroot_after_packages/etc/calamares/branding/marea/branding.desc
 
 echo "== Arte"
 python3 "$repo/arte/generar.py" arte
@@ -38,7 +40,7 @@ cp arte/marea*.svg "$iconos/"
 cp -r arte/xfwm4 "$raiz/usr/share/themes/Marea/xfwm4"
 logo=$raiz/usr/share/plymouth/themes/marea/logo.png
 rsvg-convert -w 150 arte/marea.svg -o "$logo"
-marca=$raiz/etc/calamares/branding/marea
+marca=config/includes.chroot_after_packages/etc/calamares/branding/marea
 rsvg-convert -w 128 arte/marea.svg -o "$marca/marea.png"
 convert "$fondos/fondo.png" -resize 800x450 "$marca/bienvenida.png"
 
@@ -54,18 +56,65 @@ sed -i '/^play /d; /^insmod play/d' "$menu/config.cfg"
 echo 'set timeout=5' >> "$menu/config.cfg"
 
 echo "== Asistentes"
+mkdir -p marea-sistema/etc/flatpak/remotes.d marea-ollama/usr/share/doc/marea-ollama marea-codex/{opt/codex,usr/bin,usr/share/doc/marea-codex,etc/codex}
 bajar "https://github.com/ollama/ollama/releases/download/$OLLAMA/ollama-linux-amd64.tar.zst" $OLLAMA_SHA ollama.tar.zst
 # Solo CPU: las bibliotecas de CUDA, MLX y Vulkan pesan mucho y no se han podido probar.
-tar --zstd -xf ollama.tar.zst -C "$raiz/usr/local" --exclude='*cuda*' --exclude='*mlx*' --exclude='*vulkan*' --exclude='*rocm*'
+tar --zstd -xf ollama.tar.zst -C marea-ollama/usr --exclude='*cuda*' --exclude='*mlx*' --exclude='*vulkan*' --exclude='*rocm*'
 rm ollama.tar.zst
 bajar "https://github.com/openai/codex/releases/download/rust-v$CODEX/codex-package-x86_64-unknown-linux-musl.tar.gz" $CODEX_SHA codex.tar.gz
-mkdir -p "$raiz/opt/codex" "$raiz/usr/share/doc/codex" "$raiz/usr/share/doc/ollama"
-tar -xzf codex.tar.gz -C "$raiz/opt/codex"
+tar -xzf codex.tar.gz -C marea-codex/opt/codex
 rm codex.tar.gz
-ls -R "$raiz/opt/codex" | head -30
-ln -s /opt/codex/bin/codex "$raiz/usr/local/bin/codex"
-curl -fsSL "https://raw.githubusercontent.com/openai/codex/rust-v$CODEX/LICENSE" "https://raw.githubusercontent.com/openai/codex/rust-v$CODEX/NOTICE" > "$raiz/usr/share/doc/codex/copyright"
-curl -fsSL "https://raw.githubusercontent.com/ollama/ollama/$OLLAMA/LICENSE" > "$raiz/usr/share/doc/ollama/copyright"
+ln -s /opt/codex/bin/codex marea-codex/usr/bin/codex
+# Codex se pone al día con Marea: su propio aviso propondría órdenes que aquí no sirven.
+echo 'check_for_update_on_startup = false' > marea-codex/etc/codex/config.toml
+curl -fsSL "https://raw.githubusercontent.com/openai/codex/rust-v$CODEX/LICENSE" "https://raw.githubusercontent.com/openai/codex/rust-v$CODEX/NOTICE" > marea-codex/usr/share/doc/marea-codex/copyright
+curl -fsSL "https://raw.githubusercontent.com/ollama/ollama/$OLLAMA/LICENSE" > marea-ollama/usr/share/doc/marea-ollama/copyright
+
+echo "== Paquetes"
+bajar https://dl.flathub.org/repo/flathub.flatpakrepo 3371dd250e61d9e1633630073fefda153cd4426f72f4afa0c3373ae2e8fea03a \
+    marea-sistema/etc/flatpak/remotes.d/flathub.flatpakrepo
+fuente=marea-sistema/usr/share/marea/marea.sources
+# Sin clave pública en el repositorio de código, la ISO sale con las actualizaciones de Marea sin conectar.
+[ -s marea-sistema/usr/share/keyrings/marea.asc ] && sed -i 's/^Enabled: .*/Enabled: yes/' "$fuente"
+cat > marea-sistema/usr/lib/os-release <<OS
+PRETTY_NAME="Marea $VERSION"
+NAME="Marea"
+VERSION_ID="13"
+VERSION="$VERSION, basada en Debian 13"
+VERSION_CODENAME=trixie
+DEBIAN_VERSION_FULL=13
+ID=debian
+HOME_URL="https://github.com/oooo55589/marea-linux"
+SUPPORT_URL="https://github.com/oooo55589/marea-linux/issues"
+OS
+mkdir -p "$salida/paquetes" config/packages.chroot
+empaquetar() { # CARPETA VERSIÓN DESCRIPCIÓN DEPENDENCIAS
+    local d=$1
+    chmod -R u=rwX,go=rX "$d"
+    [ "$d" != marea-sistema ] || chmod 755 "$d"/usr/bin/*
+    mkdir -p "$d/DEBIAN"
+    [ ! -d "$repo/debian/$d" ] || install -m 755 "$repo/debian/$d"/* "$d/DEBIAN/"
+    (cd "$d" && find etc -type f -printf '/%p\n') > "$d/DEBIAN/conffiles" 2>/dev/null || rm -f "$d/DEBIAN/conffiles"
+    cat > "$d/DEBIAN/control" <<CONTROL
+Package: $d
+Version: $2
+Architecture: amd64
+Maintainer: Marea <193518827+oooo55589@users.noreply.github.com>
+Section: misc
+Priority: optional
+Homepage: https://github.com/oooo55589/marea-linux
+${4:+Depends: $4
+}Description: $3
+CONTROL
+    dpkg-deb --root-owner-group -Zxz -b "$d" "$salida/paquetes"
+}
+empaquetar marea-sistema "$VERSION" "Aspecto, ajustes y programas propios de Marea" \
+    "marea-ollama, curl, libnotify-bin, pkexec, python3-gi, gir1.2-gtk-3.0, gir1.2-nm-1.0, unattended-upgrades, xfce4-terminal"
+empaquetar marea-ollama "${OLLAMA#v}" "Motor de la IA local (Ollama, solo procesador)"
+empaquetar marea-codex "$CODEX" "Codex de OpenAI para la terminal"
+cp "$salida"/paquetes/*.deb config/packages.chroot/
+rm -r marea-sistema marea-ollama marea-codex
+ls -l "$salida/paquetes"
 
 echo "== Modelo qwen3:4b"
 # Va en su propia capa sin comprimir: el modelo casi no se comprime y así se lee más rápido.

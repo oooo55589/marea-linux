@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Instalar programa descargado
+Exec=xfce4-terminal --title=Instalar\ programa -x marea-abrir-deb %f
+Icon=marea-instalar
+MimeType=application/vnd.debian.binary-package;application/x-deb;
+NoDisplay=true

@@ -8,10 +8,10 @@ windowPlacement: center
 strings:
     productName: Marea
     shortProductName: Marea
-    version: "1.0"
-    shortVersion: "1.0"
-    versionedName: Marea 1.0
-    shortVersionedName: Marea 1.0
+    version: "@VERSION@"
+    shortVersion: "@VERSION@"
+    versionedName: Marea @VERSION@
+    shortVersionedName: Marea @VERSION@
     # GRUB firmado solo busca su configuración en EFI/debian.
     bootloaderEntryName: debian
     productUrl: https://github.com/oooo55589/marea-linux

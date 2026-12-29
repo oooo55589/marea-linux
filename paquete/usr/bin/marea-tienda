@@ -1,0 +1,4 @@
+#!/bin/sh
+# Tienda de aplicaciones: programas de Debian y de Flathub.
+[ -d /run/live/medium ] && notify-send -i marea "Estás probando Marea desde el USB" "Lo que instales ocupa memoria y se pierde al apagar."
+exec gnome-software "$@"

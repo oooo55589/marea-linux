@@ -1,0 +1,13 @@
+#!/bin/sh
+# Al entrar: aviso si Marea se ha actualizado, bienvenida y, en cuanto hay internet, el navegador en Google.
+ajustes=$HOME/.config/marea
+actual=$(. /etc/os-release; echo "$PRETTY_NAME")
+if [ -s "$ajustes/version" ] && [ "$(cat "$ajustes/version")" != "$actual" ]; then
+    (sleep 6; notify-send -i marea "Marea se ha actualizado" "Ahora tienes $actual. Tus archivos y ajustes siguen igual.") &
+fi
+mkdir -p "$ajustes" && echo "$actual" > "$ajustes/version"
+
+[ -e "$ajustes/sin-inicio" ] && exit 0
+marea-bienvenida &
+# Sin conexión no se abre una página de error: se espera a que el usuario elija su wifi.
+nm-online -q -t 3600 && exec firefox-esr https://www.google.com

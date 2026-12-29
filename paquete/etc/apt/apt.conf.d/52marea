@@ -1,0 +1,8 @@
+// Marea y la seguridad de Debian se ponen al día solas, sin reiniciar. Solo se acepta lo que viene firmado.
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+Unattended-Upgrade::Origins-Pattern:: "origin=Debian,codename=${distro_codename}-security,label=Debian-Security";
+Unattended-Upgrade::Origins-Pattern:: "origin=Marea,label=Marea";
+Unattended-Upgrade::Automatic-Reboot "false";
+// Si alguien ha cambiado un ajuste a mano, se conserva el suyo.
+Dpkg::Options { "--force-confdef"; "--force-confold"; };

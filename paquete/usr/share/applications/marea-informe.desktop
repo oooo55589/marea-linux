@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Informe de problemas
+Comment=Resume qué falla para hacerle una foto, sin datos personales
+Exec=xfce4-terminal --maximize --title=Informe\ de\ problemas -x marea-informe
+Icon=marea-bienvenida
+Categories=System;
+Keywords=fallo;error;ayuda;ia;
+StartupNotify=true

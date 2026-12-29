@@ -1,0 +1,4 @@
+#!/bin/sh
+# Desde el USB nadie ha elegido contraseña: bloquear la pantalla dejaría a la persona fuera.
+[ -d /run/live/medium ] && exit 0
+exec /usr/bin/light-locker "$@"

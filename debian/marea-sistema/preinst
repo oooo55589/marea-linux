@@ -1,0 +1,4 @@
+#!/bin/sh
+# Nombre propio. ID sigue siendo «debian» porque GRUB firmado y APT dependen de él.
+set -e
+dpkg-divert --package marea-sistema --add --rename --divert /usr/lib/os-release.debian /usr/lib/os-release

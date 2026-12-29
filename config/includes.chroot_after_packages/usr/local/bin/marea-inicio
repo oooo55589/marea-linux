@@ -1,7 +1,0 @@
-#!/bin/sh
-# Al entrar: bienvenida y, en cuanto hay internet, el navegador en Google.
-[ -e "$HOME/.config/marea/sin-inicio" ] && exit 0
-
-marea-bienvenida &
-# Sin conexión no se abre una página de error: se espera a que el usuario elija su wifi.
-nm-online -q -t 3600 && exec firefox-esr https://www.google.com

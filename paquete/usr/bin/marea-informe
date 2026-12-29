@@ -1,0 +1,66 @@
+#!/bin/bash
+# Estado de Marea en una pantalla, para hacerle una foto. No enseña nombres, redes, direcciones, cuentas ni conversaciones.
+export PATH="$HOME/.local/bin:$PATH"
+registro() { sudo -n journalctl "$@" 2>/dev/null || journalctl "$@" 2>/dev/null; }
+limpiar() { sed -E "s#/home/[^/ ]+#~#g; s#([0-9]{1,3}\.){3}[0-9]{1,3}#(dirección)#g" | cut -c1-170; }
+web() { # NOMBRE DIRECCIÓN
+    local estado codigo
+    estado=$(curl -s -o /dev/null -m 10 -w '%{http_code}' "https://$2"); codigo=$?
+    if [ $codigo = 0 ]; then echo "$1 responde ($estado)"; else echo "$1 NO RESPONDE (curl $codigo)"; fi
+}
+asistente() { # NOMBRE ORDEN
+    if ! command -v "$2" >/dev/null; then echo "$1: sin descargar"; return; fi
+    local v; v=$(timeout 20 "$2" --version 2>&1); echo "$1: código $?, $(head -1 <<<"$v")"
+}
+ia() {
+    local libre=$(($(awk '/MemAvailable/ {print $2}' /proc/meminfo) / 1024)) inicio=$SECONDS r codigo
+    [ "$libre" -ge 3500 ] || { echo "sin probar: quedan $libre MB de memoria y hacen falta 3500"; return; }
+    r=$(curl -s -m 240 -d '{"model":"qwen3:4b","prompt":"Hola","stream":false,"options":{"num_predict":8,"num_ctx":4096}}' http://127.0.0.1:11434/api/generate); codigo=$?
+    if grep -q '"done":true' <<<"$r"; then echo "FUNCIONA, tarda $((SECONDS - inicio)) s"; else echo "FALLA a los $((SECONDS - inicio)) s (curl $codigo): $r"; fi
+}
+firefox() { # solo los datos técnicos de sus caídas: el archivo también guarda la página abierta, y esa no se enseña
+    python3 - <<'PY'
+import json, time
+from pathlib import Path
+raiz = Path.home() / ".mozilla/firefox"
+caidas = sorted({*raiz.glob("*/minidumps/*.extra"), *raiz.glob("Crash Reports/*/*.extra")}, key=lambda p: p.stat().st_mtime)
+print(f"Caídas de Firefox guardadas: {len(caidas)}")
+for p in caidas[-3:]:
+    d = json.loads(p.read_text(errors="replace"))
+    claves = ("ProcessType", "MozCrashReason", "AbortMessage", "OOMAllocationSize", "AvailablePhysicalMemory", "GraphicsCriticalError")
+    print(" ", time.strftime("%H:%M", time.localtime(p.stat().st_mtime)), "; ".join(f"{k}={str(d[k])[:90]}" for k in claves if k in d) or "sin detalles")
+PY
+}
+informe() {
+    echo "INFORME DE MAREA, $(date '+%d/%m/%Y %H:%M') (¿está bien la hora? En hora por internet: $(timedatectl show -p NTPSynchronized --value))"
+    echo "Sistema:     $(. /etc/os-release; echo "$PRETTY_NAME"), $([ -d /run/live/medium ] && echo "desde el USB" || echo "instalada en el disco"), núcleo $(uname -r)"
+    echo "Equipo:      $(cat /sys/class/dmi/id/product_name 2>/dev/null)"
+    echo "Procesador:  $(sed -n 's/^model name.*: //p' /proc/cpuinfo | head -1), $(grep -m1 ^flags /proc/cpuinfo | grep -oE 'avx2|avx512f|avx512_vnni|avx_vnni' | tr '\n' ' ')"
+    echo "Memoria:     $(free -m | awk 'NR==2 {print $7 " MB libres de " $2}')"
+    echo "Espacio:     $(df -Pm "$HOME" | awk 'NR==2 {print $4 " MB libres de " $2}')"
+    echo "Memoria /dev/shm: $(df -Pm /dev/shm | awk 'NR==2 {print $4 " MB libres"}'), intercambio: $(free -m | awk 'NR==3 {print $3 " de " $2 " MB"}'), gráfica: $(for d in /sys/class/drm/card?/device/driver; do basename "$(readlink "$d")"; done | tr '\n' ' ')"
+    echo "Red:         $(nmcli -t -f TYPE,STATE device | grep -E '^(wifi|ethernet):' | tr '\n' ' ') internet: $(nmcli networking connectivity)"
+    echo
+    { web Google www.google.com & web Claude claude.ai & web "Claude (servidor)" api.anthropic.com & web Codex auth.openai.com & web Gemini antigravity.google & wait; } | sort
+    echo
+    asistente "Claude Code" claude
+    asistente Codex codex
+    asistente Gemini agy
+    echo "IA local:    $(ia)"
+    echo
+    echo "Programas caídos y errores del equipo desde que se encendió:"
+    registro -b -t systemd-coredump -o cat --no-pager | grep -oE 'Process [0-9]+ \([^)]*\) of user [0-9]+ (dumped core|terminated abnormally[^.]*)|signal [0-9]+/[A-Z]+' | sort | uniq -c | tail -n 5
+    firefox
+    registro -b -k -o short-monotonic --no-pager | grep -iE 'segfault|general protection|trap |out of memory|oom-kill|I/O error|squashfs error|mce:|GPU HANG|nouveau.*(fail|error|timeout)|i915.*error' | tail -n 8
+    echo
+    echo "Últimos fallos de las IA:"
+    tail -n 5 "$HOME/.cache/marea/fallos" 2>/dev/null
+    registro -b -u ollama-motor -u ollama -o cat --no-pager | grep -iE 'level=(error|warn)|error|panic|illegal|killed|fail' | tail -n 5
+    echo "Servicios parados por un fallo: $(systemctl --failed --no-legend --plain | awk '{print $1}' | tr '\n' ' ')"
+}
+echo "Mirando el equipo. La IA local puede tardar un par de minutos en contestar…"
+texto=$(informe 2>&1 | limpiar)
+clear
+echo "$texto" | tee "$HOME/informe-marea.txt"
+echo
+read -rp "Haz una foto de esta ventana. Guardado también en informe-marea.txt. Pulsa Intro para cerrar. " _

@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Software
+Exec=marea-tienda %U
+MimeType=x-scheme-handler/appstream;application/vnd.flatpak.ref;application/vnd.flatpak.repo;
+NoDisplay=true

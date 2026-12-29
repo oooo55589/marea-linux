@@ -1,0 +1,3 @@
+[Default Applications]
+application/vnd.debian.binary-package=marea-abrir-deb.desktop
+application/x-deb=marea-abrir-deb.desktop

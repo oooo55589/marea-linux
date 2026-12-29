@@ -28,9 +28,14 @@ pipewire-audio pavucontrol rtkit
 # Navegador
 firefox-esr firefox-esr-l10n-es-es
 
+# Tienda: programas de Debian y de Flathub
+gnome-software gnome-software-plugin-flatpak gnome-software-plugin-deb flatpak appstream packagekit
+xdg-desktop-portal xdg-desktop-portal-gtk
+
 # Rendimiento y seguridad
+systemd-coredump
 systemd-zram-generator power-profiles-daemon ufw unattended-upgrades apparmor apparmor-utils
-plymouth plymouth-themes
+plymouth plymouth-themes systemd-timesyncd
 
 # Instalador y arranque del sistema instalado
 calamares qml6-module-qtquick qml6-module-qtquick-window os-prober efibootmgr
