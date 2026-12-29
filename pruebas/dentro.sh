@@ -1,6 +1,6 @@
 #!/bin/sh
 # Pruebas que corren dentro de la máquina virtual, con el usuario de la sesión en vivo.
-# Habla con probar.py por el puerto serie. Uso: sh dentro.sh uefi|bios|poca|instalar|instalado
+# Habla con probar.py por el puerto serie. Uso: sh dentro.sh uefi|bios|poca|instalar|instalado|diagnostico
 exec >/dev/ttyS0 2>&1
 echo; echo "@@HOLA"
 
@@ -132,6 +132,31 @@ instalado() { # arranque desde el disco, sin la ISO
     preguntar_api instalado ',{"role":"assistant","content":"","thinking":"Respondo directamente y de forma breve."}'
     abre marea-chat; sleep 4
     escribe "Que es una marea? Dilo en una frase."; teclas ret; sleep 60; foto ia
+}
+
+diagnostico() { # lo que cambia en un equipo real o no se miró antes: navegador desde las IA, reloj, procesador y bloqueo
+    grep -m1 'model name' /proc/cpuinfo; grep -m1 ^flags /proc/cpuinfo | grep -oE 'avx[^ ]*' | tr '\n' ' '; echo
+    df -h / /tmp; free -m; cat /proc/cmdline
+    echo "Reloj:"; timedatectl; dpkg -l systemd-timesyncd chrony ntpsec exo-utils light-locker 2>&1 | grep -E '^(ii|un)|no '
+    pgrep -a light-locker; ls /etc/xdg/autostart; xset q | sed -n '/Screen Saver/,$p'
+    echo "Navegador para las IA: $(xdg-settings get default-web-browser 2>&1)"
+    fuera firefox-esr; fuera marea-bienvenida
+    xdg-open https://example.com >/tmp/xdg.txt 2>&1; echo "xdg-open: $?"; cat /tmp/xdg.txt; sleep 12; foto xdg-open
+    si "xdg-open abre el navegador" pgrep -f firefox-esr
+    fuera firefox-esr
+    for a in codex:Codex claude:Claude agy:Gemini; do
+        orden=${a%:*}
+        abre xfce4-terminal --title="${a#*:}" -x marea-asistente "$orden"; sleep 5
+        [ "$orden" = codex ] || { teclas ret; hasta 200 test -e "$HOME/.local/bin/$orden"; sleep 15; }
+        sleep 10; foto "$orden-1"
+        for n in 2 3 4; do teclas ret; sleep 12; foto "$orden-$n"; done
+        if pgrep -f firefox-esr >/dev/null; then echo "NOTA  $orden ha abierto el navegador"; else echo "NOTA  $orden no ha abierto el navegador"; fi
+        fuera firefox-esr; fuera marea-asistente; fuera xfce4-terminal; pkill -x "$orden"
+    done
+    abre marea-chat; sleep 4; escribe "Hola"; teclas ret; sleep 60; foto ia
+    for p in $(pgrep ollama); do sudo grep -oE '/[^ ]*ggml[^ ]*' "/proc/$p/maps" | sort -u; done
+    sudo journalctl -u ollama-motor --no-pager | cut -c1-400 | tail -60
+    du -sm "$HOME" /tmp 2>/dev/null; free -m; df -h /
 }
 
 "$1"

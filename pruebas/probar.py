@@ -233,6 +233,15 @@ def poca():
         m.apagar()
 
 
+def diagnostico():
+    m = Maquina("diagnostico", uefi=True, red=True)
+    try:
+        m.listo()
+        m.seguir("diagnostico", 1500)
+    finally:
+        m.apagar()
+
+
 def instalar():
     disco = Path(tempfile.mkdtemp()) / "disco.qcow2"
     subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", str(disco), "40G"], check=True)
@@ -308,7 +317,7 @@ def instalar():
 for parte in PARTES:
     anotar(f"\n### {parte}")
     try:
-        {"uefi": uefi, "bios": bios, "poca": poca, "instalar": instalar}[parte.rstrip("0123456789")]()
+        {"uefi": uefi, "bios": bios, "poca": poca, "instalar": instalar, "diagnostico": diagnostico}[parte.rstrip("0123456789")]()
     except Exception as error:  # una parte rota no debe ocultar las demás
         anotar(f"FALLO {parte}: {error!r}")
 anotar(f"\n{len(fallos)} fallos")
