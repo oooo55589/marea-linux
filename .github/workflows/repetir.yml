@@ -1,6 +1,7 @@
 name: Repetir pruebas
 # Prueba una ISO ya publicada, sin construirla otra vez. Se lanza al cambiar pruebas/repetir.txt (JSON con «etiqueta», «partes» y, si
-# hay que corregir el texto de la página de esa versión, «notas»).
+# hay que corregir el texto de la página de esa versión, «notas»). Con «ejecucion» (número de una ejecución de iso.yml) usa la ISO de
+# esa ejecución aunque no se publicara, y guarda también sus resultados en la versión «etiqueta».
 on:
   push:
     branches: [main]
@@ -21,8 +22,28 @@ jobs:
       - id: leer
         run: echo "pedido=$(jq -c . pruebas/repetir.txt)" >> "$GITHUB_OUTPUT"
 
+  rescatar:
+    needs: leer
+    if: ${{ fromJSON(needs.leer.outputs.pedido).ejecucion }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: |
+          gh run download ${{ fromJSON(needs.leer.outputs.pedido).ejecucion }} -p 'resultados-*' -D r
+          (cd r && zip -qr ../rescatada-${{ github.run_number }}.zip .)
+          gh release upload ${{ fromJSON(needs.leer.outputs.pedido).etiqueta }} rescatada-${{ github.run_number }}.zip
+
   probar:
     needs: leer
+    if: ${{ fromJSON(needs.leer.outputs.pedido).partes[0] }}
+    permissions:
+      actions: read
+      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -47,6 +68,15 @@ jobs:
           mkdir iso && cd iso
           notas=$(jq -r '.notas // empty' ../pruebas/repetir.txt)
           [ -z "$notas" ] || gh release edit "$etiqueta" --notes "$notas"
+          ejecucion=$(jq -r '.ejecucion // empty' ../pruebas/repetir.txt)
+          if [ -n "$ejecucion" ]; then
+              gh run download "$ejecucion" -n iso
+              iso=$(basename ./*.iso)
+              sha256sum -c "$iso.sha256"
+              cd ..
+              python3 pruebas/probar.py "iso/$iso" resultados ${{ matrix.parte }}
+              exit
+          fi
           gh release download "$etiqueta" -p '*.parte' -p '*.iso.sha256' -p partes.sha256
           sha256sum -c partes.sha256
           iso=$(basename ./*.iso.sha256 .sha256)

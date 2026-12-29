@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Avisos de Marea
+Exec=marea-vigila
+OnlyShowIn=XFCE;
+NoDisplay=true

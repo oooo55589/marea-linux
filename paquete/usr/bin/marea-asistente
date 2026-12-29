@@ -50,7 +50,7 @@ fi
 
 mkdir -p "$HOME/Proyectos" && cd "$HOME/Proyectos" || exit 1
 echo "$nombre trabaja en la carpeta Proyectos. La primera vez te pedirá entrar con tu cuenta en el navegador."
-echo "Si te da un código para copiar, en esta ventana se pega con Ctrl+Mayús+V."
+echo "En esta ventana se copia con solo seleccionar el texto y se pega con Ctrl+Mayús+V. Ctrl+C a solas corta el programa."
 echo
 "$orden"; codigo=$?
 # 130 es salir con Ctrl+C, no un fallo.

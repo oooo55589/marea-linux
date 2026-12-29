@@ -179,9 +179,9 @@ class Bienvenida(Gtk.Window):
         siempre.connect("toggled", self.recordar)
         self.caja.pack_start(siempre, False, False, 4)
 
-        if not EN_VIVO:
-            encendidas = subprocess.run(["marea-actualizaciones", "estado"], capture_output=True, text=True).stdout.strip() == "encendidas"
-            self.al_dia = Gtk.CheckButton(label="Poner Marea al día sola (con el cargador puesto)", active=encendidas)
+        estado = subprocess.run(["marea-actualizaciones", "estado"], capture_output=True, text=True).stdout.strip()
+        if not EN_VIVO and estado != "sin conectar":
+            self.al_dia = Gtk.CheckButton(label="Poner Marea al día sola (con el cargador puesto)", active=estado == "encendidas")
             self.al_dia_id = self.al_dia.connect("toggled", self.actualizaciones)
             self.caja.pack_start(self.al_dia, False, False, 0)
 

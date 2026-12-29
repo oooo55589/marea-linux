@@ -4,6 +4,6 @@ apagado=/etc/apt/apt.conf.d/53marea-apagado
 case $1 in
     si) rm -f "$apagado" ;;
     no) echo 'Unattended-Upgrade::Package-Blacklist:: "^marea-";' > "$apagado" ;;
-    estado) if [ -e "$apagado" ]; then echo apagadas; else echo encendidas; fi ;;
+    estado) if [ ! -s /usr/share/keyrings/marea.asc ]; then echo "sin conectar"; elif [ -e "$apagado" ]; then echo apagadas; else echo encendidas; fi ;;
     *) echo "Uso: marea-actualizaciones si|no|estado" >&2; exit 2 ;;
 esac

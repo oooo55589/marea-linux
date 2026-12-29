@@ -1,0 +1,19 @@
+#!/bin/sh
+# Avisa a tiempo de lo que acaba cerrando programas: un USB que falla, poca memoria o poco sitio.
+avisa() { notify-send -u critical -i marea "$1" "$2"; }
+
+if [ -d /run/live/medium ]; then
+    sudo -n dmesg --follow 2>/dev/null | grep -m1 -qE 'SQUASHFS error|I/O error, dev (sd|loop)' &&
+        avisa "El USB de Marea está fallando" "Algunos programas pueden cerrarse o no abrirse. Guarda lo que tengas a medias, apaga y prueba otro puerto u otro USB." &
+fi
+memoria= sitio=
+while sleep 30; do
+    libre=$(awk '/MemAvailable/ {print int($2 / 1024)}' /proc/meminfo)
+    if [ "$libre" -gt 1500 ]; then memoria=; elif [ "$libre" -lt 600 ] && [ -z "$memoria" ]; then
+        memoria=1; avisa "Queda poca memoria" "Cierra pestañas o la IA local para que no se cierren programas solos."
+    fi
+    libre=$(df -Pm "$HOME" | awk 'NR==2 {print $4}')
+    if [ "$libre" -gt 1500 ]; then sitio=; elif [ "$libre" -lt 600 ] && [ -z "$sitio" ]; then
+        sitio=1; avisa "Queda poco sitio" "Hay $libre MB libres. Borra descargas que no necesites."
+    fi
+done

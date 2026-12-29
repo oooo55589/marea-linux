@@ -4,6 +4,7 @@
   <property name="color-background" type="string" value="#F3F8F8"/>
   <property name="color-cursor" type="string" value="#A8276F"/>
   <property name="color-palette" type="string" value="#17323F;#B3262E;#2B7A4B;#8A6A00;#1F6680;#A8276F;#1B7F86;#5E7A85;#3E5A66;#C8323B;#2F8A54;#9A7800;#27799A;#BE3482;#208F97;#17323F"/>
+  <property name="misc-copy-on-select" type="bool" value="true"/>
   <property name="misc-default-geometry" type="string" value="96x28"/>
   <property name="misc-menubar-default" type="bool" value="false"/>
   <property name="scrolling-unlimited" type="bool" value="false"/>

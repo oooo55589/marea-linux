@@ -1,0 +1,16 @@
+[Unit]
+Description=Copia de Marea en memoria, para que un USB que falla no cierre los programas
+ConditionPathExists=/run/live/medium/live/filesystem.squashfs
+# Ocupa unos 2 GB: solo donde sobran.
+ConditionMemory=>=11G
+
+[Service]
+ExecStartPre=/usr/bin/sleep 20
+ExecStart=/usr/bin/vmtouch -l -q -m 6G /run/live/medium/live/filesystem.squashfs
+Nice=10
+IOSchedulingClass=idle
+LimitMEMLOCK=infinity
+OOMScoreAdjust=500
+
+[Install]
+WantedBy=graphical.target

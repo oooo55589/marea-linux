@@ -12,7 +12,9 @@ abre() { setsid -f "$@" >/tmp/salida.txt 2>&1; }
 si() { nombre=$1; shift; if "$@" >/tmp/si.txt 2>&1; then echo "BIEN  $nombre"; else echo "FALLO $nombre: $(head -c 400 /tmp/si.txt)"; fi; }
 no() { nombre=$1; shift; if "$@" >/tmp/si.txt 2>&1; then echo "FALLO $nombre: $(head -c 400 /tmp/si.txt)"; else echo "BIEN  $nombre"; fi; }
 hasta() { limite=$1; shift; while [ "$limite" -gt 0 ]; do "$@" >/dev/null 2>&1 && return 0; sleep 2; limite=$((limite - 2)); done; return 1; }
-escucha_fuera() { ss -Hltn | awk '{print $4}' | grep -vE '^(127\.|\[::1\])'; }
+escucha_# El proceso principal de Firefox: el del sistema se llama por su ruta, no por su nombre corto.
+zorro() { pgrep -o -f '^[^ ]*firefox-esr'; }
+fuera() { ss -Hltn | awk '{print $4}' | grep -vE '^(127\.|\[::1\])'; }
 fuera() { pkill -f "$1"; sleep 1; }
 
 preguntar_api() { # NOMBRE MENSAJES_EXTRA
@@ -67,7 +69,7 @@ uefi() {
     done
     no "desde el USB la pantalla no se bloquea" pgrep -f bin/light-locker
     si "reloj en hora por internet" hasta 60 sh -c "timedatectl show -p NTPSynchronized --value | grep -x yes"
-    si "Firefox no se ha caído" sh -c "! find ~/.mozilla -name '*.extra' | grep ."
+    si "Firefox no se ha caído" sh -c "! find ~ -name '*.extra' | grep ."
     abre xfce4-terminal --maximize -x marea-informe; sleep 90; foto informe
     si "el informe no enseña usuario, red ni direcciones" sh -c "! grep -E '/home/|([0-9]{1,3}[.]){3}[0-9]{1,3}|https?://' ~/informe-marea.txt"
     cat ~/informe-marea.txt; fuera marea-informe
@@ -299,20 +301,20 @@ roto() { # errores del sistema y procesos caídos desde el arranque
 }
 
 vivo() { # QUÉ_SE_HIZO: ¿sigue el mismo Firefox y sin caídas nuevas?
-    c=$(find ~/.mozilla -name '*.extra' | wc -l)
-    if [ "$(pgrep -o -x firefox-esr)" = "$principal" ] && [ "$c" = "$caidas" ]; then echo "BIEN  Firefox sigue tras $1"
-    else echo "FALLO Firefox tras $1: proceso $principal -> $(pgrep -o -x firefox-esr), caídas $caidas -> $c"; foto "caida"; fi
-    caidas=$c; principal=$(pgrep -o -x firefox-esr)
+    c=$(find ~ -name '*.extra' | wc -l)
+    if [ "$(zorro)" = "$principal" ] && [ "$c" = "$caidas" ]; then echo "BIEN  Firefox sigue tras $1"
+    else echo "FALLO Firefox tras $1: proceso $principal -> $(zorro), caídas $caidas -> $c"; foto "caida"; fi
+    caidas=$c; principal=$(zorro)
 }
 
 firefox() { # lo que la persona contó: Ctrl+C, páginas de acceso y Firefox abierto desde una terminal
-    fuera marea-bienvenida; pkill -x firefox-esr; hasta 20 sh -c '! pgrep -x firefox-esr'; caidas=0
+    fuera marea-bienvenida; kill $(zorro); hasta 20 sh -c '! pgrep -f ^[^\ ]*firefox-esr'; caidas=0
     abre xfce4-terminal --title=Lanzador -x sh -c 'xdg-open https://example.com; sleep 900'
-    hasta 40 pgrep -x firefox-esr; sleep 12; principal=$(pgrep -o -x firefox-esr); foto desde-terminal
+    hasta 40 zorro; sleep 12; principal=$(zorro); foto desde-terminal
     ps -eo pid,ppid,pgid,sid,tty,comm | grep -E 'firefox|exo|xdg|PID'
-    p=$(pgrep -f 'sleep 900' | head -1); kill -INT -- "-$(ps -o pgid= -p "$p" | tr -d ' ')"; sleep 5; vivo "Ctrl+C en la terminal que lo abrió"
+    p=$(pgrep -f 'sleep 900' | head -1); sudo kill -s INT -- "-$(ps -o pgid= -p "$p" | tr -d ' ')"; sleep 5; vivo "Ctrl+C en la terminal que lo abrió"
     fuera xfce4-terminal; sleep 4; vivo "cerrar esa terminal"
-    pgrep -x firefox-esr >/dev/null || { abre firefox-esr https://example.com; sleep 15; principal=$(pgrep -o -x firefox-esr); }
+    zorro >/dev/null || { abre firefox-esr https://example.com; sleep 15; principal=$(zorro); }
 
     for u in https://es.wikipedia.org/wiki/Marea https://github.com/login https://accounts.google.com https://claude.ai/login https://auth.openai.com/log-in; do
         firefox-esr --new-tab "$u" >/dev/null 2>&1; sleep 14
@@ -325,9 +327,9 @@ firefox() { # lo que la persona contó: Ctrl+C, páginas de acceso y Firefox abi
         teclas $t; sleep 6; foto "tecla"; teclas esc; sleep 2; vivo "$t"
     done
     echo "Dónde quedan los informes de Firefox si se fuerza una caída:"
-    pkill -SEGV -o -x firefox-esr; sleep 12; foto forzada
-    find ~/.mozilla -name '*.extra' -o -name '*.dmp'
-    extra=$(find ~/.mozilla -name '*.extra' | head -1)
+    kill -SEGV "$(zorro)"; sleep 12; foto forzada
+    find ~ -name '*.extra' -o -name '*.dmp' -o -name 'crashreporter*'
+    extra=$(find ~ -name '*.extra' | head -1)
     [ -z "$extra" ] || python3 -c 'import json,sys; print(sorted(json.load(open(sys.argv[1]))))' "$extra"
     roto
 }
@@ -348,7 +350,7 @@ abren() { # MOMENTO: ¿se abren programas nuevos?
 }
 
 desgaste() { # más de una hora de uso real: ¿qué se agota?
-    fuera marea-bienvenida; principal=$(pgrep -o -x firefox-esr); caidas=0; medir
+    fuera marea-bienvenida; principal=$(zorro); caidas=0; medir
     abre marea-chat; sleep 4; escribe "Hola"; teclas ret; sleep 40
     vuelta=0
     while [ "$vuelta" -lt 14 ]; do
@@ -368,12 +370,12 @@ desgaste() { # más de una hora de uso real: ¿qué se agota?
 }
 
 abrecierra() { # abrir y cerrar todo muchas veces: ¿alguien deja conexiones, procesos o memoria sin soltar?
-    fuera marea-bienvenida; pkill -x firefox-esr; sleep 5; medir
+    fuera marea-bienvenida; kill $(zorro); sleep 5; medir
     quien() { ps -eo comm --no-headers | sort | uniq -c | sort -rn | head -12 | awk '{printf "%s×%s  ", $2, $1}'; echo; ps -eo rss,comm --no-headers --sort=-rss | head -5 | awk '{printf "%s %d MB  ", $2, $1/1024}'; echo; }
     quien; fin=$(($(date +%s) + 2700)); n=0
     while [ "$(date +%s)" -lt "$fin" ]; do
         n=$((n + 1))
-        abre firefox-esr https://claude.ai/login; sleep 9; teclas ctrl a; teclas ctrl c; teclas ctrl q; hasta 10 sh -c '! pgrep -x firefox-esr'; pkill -x firefox-esr
+        abre firefox-esr https://claude.ai/login; sleep 9; teclas ctrl a; teclas ctrl c; teclas ctrl q; hasta 10 sh -c '! pgrep -f ^[^\ ]*firefox-esr'; kill $(zorro)
         abre xfce4-terminal; sleep 3; escribe "exit"; teclas ret
         abre marea-bienvenida; sleep 3; teclas alt f4; fuera marea-bienvenida
         abre marea-chat; sleep 3; escribe "Hola"; teclas ret; sleep 6; teclas alt f4; fuera marea-chat
@@ -390,7 +392,7 @@ abrecierra() { # abrir y cerrar todo muchas veces: ¿alguien deja conexiones, pr
 xclients() { [ "$(ss -xH state connected | grep -c X11-unix)" -lt 150 ]; }
 
 llena() { # la capa de escritura del USB vive en memoria: ¿qué pasa si se llena?
-    fuera marea-bienvenida; principal=$(pgrep -o -x firefox-esr); caidas=0; medir; abren antes
+    fuera marea-bienvenida; principal=$(zorro); caidas=0; medir; abren antes
     dd if=/dev/zero of="$HOME/relleno" bs=1M 2>&1 | tail -1; medir
     abren llena; foto llena
     firefox-esr --new-tab https://claude.ai/login >/dev/null 2>&1; sleep 15; teclas ctrl a; teclas ctrl c; sleep 3; foto firefox-llena; vivo "llenarse la capa"
@@ -398,13 +400,16 @@ llena() { # la capa de escritura del USB vive en memoria: ¿qué pasa si se llen
 }
 
 sinusb() { # el USB deja de responder: lo que no esté ya en memoria no se puede leer
-    fuera marea-bienvenida; principal=$(pgrep -o -x firefox-esr); caidas=0; medir; abren antes
-    # Se deja en memoria lo justo para poder contarlo.
-    roto; sudo dmesg >/dev/null; tail -c 1 /usr/bin/tail /usr/bin/pgrep >/dev/null
+    fuera marea-bienvenida; principal=$(zorro); caidas=0; medir; abren antes
+    if systemctl cat marea-en-memoria >/dev/null 2>&1; then
+        si "Marea entera en memoria" hasta 300 sh -c "vmtouch /run/live/medium/live/filesystem.squashfs | grep -q ' 100%'"
+        vmtouch /run/live/medium/live/filesystem.squashfs; medir
+    fi
+    roto
     echo "@@SACAUSB"; sleep 15; foto sin-usb
     abren sinusb; foto sinusb-despues
     firefox-esr --new-tab https://claude.ai/login >/dev/null 2>&1; sleep 15; teclas ctrl a; teclas ctrl c; sleep 3; foto firefox-sinusb
-    echo "Firefox: $(pgrep -o -x firefox-esr)"; sudo dmesg | tail -15
+    vivo "perder el USB"; abre thunar; sleep 6; foto archivos-sinusb; sudo dmesg | tail -15
 }
 
 carga() { # uso real en vivo: muchas pestañas, vídeo, WebGL y la IA cargada a la vez

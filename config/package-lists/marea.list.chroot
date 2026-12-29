@@ -1,5 +1,5 @@
 # Base en vivo
-live-boot live-config live-config-systemd live-tools user-setup uuid-runtime systemd-sysv sudo locales console-setup keyboard-configuration
+live-boot live-config live-config-systemd live-tools vmtouch user-setup uuid-runtime systemd-sysv sudo locales console-setup keyboard-configuration
 ca-certificates curl nano less unzip zstd bash-completion man-db dbus-user-session dbus-x11 libpam-systemd
 
 # Equipo: firmware de wifi, gráficos y sonido, y microcódigo

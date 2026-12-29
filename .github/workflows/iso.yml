@@ -36,7 +36,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        parte: [uefi, bios, poca, instalar, actualizar, apps, diagnostico]
+        parte: [uefi, bios, poca, instalar, actualizar, apps, diagnostico, sinusb, firefox]
     steps:
       - uses: actions/checkout@v4
       - name: Preparar
@@ -84,9 +84,11 @@ jobs:
           touch vacio.txt
           zip -qr iso/pruebas.zip vacio.txt $(ls -d resultados-* 2>/dev/null)
           cd iso
+          zip -qr paquetes.zip paquetes
           split -b 1900M -d -a 1 --additional-suffix=.parte "marea-$VERSION.iso" "marea-$VERSION.iso."
           sha256sum marea-$VERSION.iso.*.parte > partes.sha256
           etiqueta="v$VERSION-${{ github.run_number }}"
-          gh release create "$etiqueta" --target "$GITHUB_SHA" --prerelease --title "Marea $VERSION (construcción ${{ github.run_number }})" \
-            --notes "Pruebas en máquina virtual: ${{ needs.probar.result }}. $clave. Instrucciones en LEEME.md." \
-            marea-$VERSION.iso.*.parte marea-$VERSION.iso.sha256 partes.sha256 paquetes.txt pruebas.zip
+          # Sin --target: GitHub no deja etiquetar desde aquí un commit antiguo si después cambiaron estos flujos.
+          gh release create "$etiqueta" --prerelease --title "Marea $VERSION (construcción ${{ github.run_number }})" \
+            --notes "Pruebas en máquina virtual: ${{ needs.probar.result }}. $clave. Código: $GITHUB_SHA. Instrucciones en LEEME.md." \
+            marea-$VERSION.iso.*.parte marea-$VERSION.iso.sha256 partes.sha256 paquetes.txt paquetes.zip pruebas.zip 2> error.txt || { echo "::error::$(tail -c 600 error.txt)"; exit 1; }

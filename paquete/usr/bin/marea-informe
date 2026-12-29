@@ -20,15 +20,37 @@ ia() {
 }
 firefox() { # solo los datos técnicos de sus caídas: el archivo también guarda la página abierta, y esa no se enseña
     python3 - <<'PY'
-import json, time
+import json, struct, time
 from pathlib import Path
-raiz = Path.home() / ".mozilla/firefox"
-caidas = sorted({*raiz.glob("*/minidumps/*.extra"), *raiz.glob("Crash Reports/*/*.extra")}, key=lambda p: p.stat().st_mtime)
+
+def lugar(volcado):
+    """Biblioteca donde se paró Firefox, leída de su minidump."""
+    b = volcado.read_bytes()
+    n, indice = struct.unpack_from("<II", b, 8)
+    partes = {t: r for t, _, r in struct.iter_unpack("<III", b[indice:indice + 12 * n])}
+    codigo, = struct.unpack_from("<I", b, partes[6] + 8)
+    contexto, = struct.unpack_from("<I", b, partes[6] + 164)
+    donde, = struct.unpack_from("<Q", b, contexto + 0xF8)
+    cuantos, = struct.unpack_from("<I", b, partes[4])
+    for i in range(cuantos):
+        base, largo, _, _, nombre = struct.unpack_from("<QIIII", b, partes[4] + 4 + 108 * i)
+        if base <= donde < base + largo:
+            letras, = struct.unpack_from("<I", b, nombre)
+            return f"señal {codigo} en {Path(b[nombre + 4:nombre + 4 + letras].decode('utf-16-le')).name}+{donde - base:x}"
+    return f"señal {codigo} fuera de las bibliotecas"
+
+
+raices = [Path.home() / ".config/mozilla/firefox", Path.home() / ".mozilla/firefox"]
+caidas = sorted({p for r in raices for g in ("*/minidumps/*.extra", "Crash Reports/*/*.extra") for p in r.glob(g)}, key=lambda p: p.stat().st_mtime)
 print(f"Caídas de Firefox guardadas: {len(caidas)}")
 for p in caidas[-3:]:
     d = json.loads(p.read_text(errors="replace"))
     claves = ("ProcessType", "MozCrashReason", "AbortMessage", "OOMAllocationSize", "AvailablePhysicalMemory", "GraphicsCriticalError")
-    print(" ", time.strftime("%H:%M", time.localtime(p.stat().st_mtime)), "; ".join(f"{k}={str(d[k])[:90]}" for k in claves if k in d) or "sin detalles")
+    print(" ", time.strftime("%H:%M", time.localtime(p.stat().st_mtime)), "; ".join(f"{k}={str(d[k])[:90]}" for k in claves if k in d))
+    try:
+        print("       ", lugar(p.with_suffix(".dmp")))
+    except (OSError, KeyError, struct.error) as e:
+        print("        sin volcado legible:", type(e).__name__)
 PY
 }
 informe() {
