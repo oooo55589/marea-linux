@@ -11,6 +11,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  clave:
+    # Avisa en un minuto, y no al final, si el secreto no es la pareja de la clave pública.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          CLAVE: ${{ secrets.MAREA_CLAVE }}
+        run: |
+          publica=paquete/usr/share/keyrings/marea.asc
+          [ -s "$publica" ] || exit 0
+          export GNUPGHOME=$(mktemp -d)
+          trap 'gpgconf --kill all; rm -rf "$GNUPGHOME"' EXIT
+          huella=$(gpg --show-keys --with-colons "$publica" | awk -F: '$1 == "fpr" {print $10; exit}')
+          gpg --batch --quiet --import <<< "$CLAVE"
+          echo prueba | gpg --batch --local-user "$huella" --clearsign > /dev/null
+
   construir:
     runs-on: ubuntu-latest
     timeout-minutes: 120

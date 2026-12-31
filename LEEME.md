@@ -106,7 +106,7 @@ En las ventanas de Claude Code, Codex y Gemini, el texto se copia con solo selec
 
 ## Actualizaciones
 
-En Marea ya instalada, la seguridad de Debian se pone al día sola, una vez al día y con el cargador puesto. Nunca reinicia sin permiso. Las mejoras propias de Marea irán por el mismo camino cuando esté creada la clave que las firma. Se podrán apagar en «Primeros pasos».
+En Marea ya instalada, la seguridad de Debian se pone al día sola, una vez al día y con el cargador puesto. Nunca reinicia sin permiso. Las mejoras propias de Marea van por el mismo camino, siempre firmadas. Se pueden apagar en «Primeros pasos».
 
 Claude Code y Gemini los actualizan sus propios programas. Codex y el motor de la IA local llegan con las mejoras de Marea. El modelo `qwen3:4b` no cambia solo.
 
