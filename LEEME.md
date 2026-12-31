@@ -26,7 +26,7 @@ Marea recién instalada ocupa unos 6 GB. Si no hay memoria libre para la IA, el 
 
 Si ya tienes `marea-1.1.iso` en `Claude Apps\Sistema operativo`, está unida y comprobada: salta al paso 2.
 
-1. En la [página de descargas](https://github.com/oooo55589/marea-linux/releases), abre la versión más reciente y baja a una misma carpeta todos los archivos `.parte` y el que termina en `.iso.sha256`.
+1. En la [página de descargas](https://github.com/oooo55589/marea-linux/releases), abre la más reciente que se llame «Marea … (construcción …)», no «Actualización de Marea», y baja a una misma carpeta todos los archivos `.parte` y el que termina en `.iso.sha256`.
 2. Baja también [unir-iso.cmd](https://github.com/oooo55589/marea-linux/raw/main/unir-iso.cmd) a esa carpeta y haz doble clic. Une las partes y comprueba el resultado.
 3. Debe decir **«Lista y correcta»**. Si dice que no está bien, borra la ISO y las partes y vuelve a bajarlas.
 
